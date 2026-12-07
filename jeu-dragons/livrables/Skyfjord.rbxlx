@@ -1,0 +1,1205 @@
+<roblox version="4">
+  <Item class="Lighting" referent="0">
+    <Properties>
+      <string name="Name">Lighting</string>
+      <float name="Brightness">2.5</float>
+      <float name="ClockTime">17.6</float>
+      <float name="EnvironmentDiffuseScale">1</float>
+      <float name="EnvironmentSpecularScale">1</float>
+      <bool name="GlobalShadows">true</bool>
+      <token name="Technology">4</token>
+    </Properties>
+    <Item class="Atmosphere" referent="1">
+      <Properties>
+        <string name="Name">Atmosphere</string>
+        <Color3 name="Color">
+          <R>0.78</R>
+          <G>0.66</G>
+          <B>0.58</B>
+        </Color3>
+        <Color3 name="Decay">
+          <R>0.42</R>
+          <G>0.36</G>
+          <B>0.45</B>
+        </Color3>
+        <float name="Density">0.32</float>
+        <float name="Glare">0.6</float>
+        <float name="Haze">1.6</float>
+        <float name="Offset">0.12</float>
+      </Properties>
+    </Item>
+    <Item class="BloomEffect" referent="2">
+      <Properties>
+        <string name="Name">Bloom</string>
+        <float name="Intensity">0.6</float>
+        <float name="Size">28</float>
+        <float name="Threshold">1.6</float>
+      </Properties>
+    </Item>
+    <Item class="ColorCorrectionEffect" referent="3">
+      <Properties>
+        <string name="Name">ColorCorrection</string>
+        <float name="Contrast">0.06</float>
+        <float name="Saturation">0.08</float>
+        <Color3 name="TintColor">
+          <R>1</R>
+          <G>0.96</G>
+          <B>0.92</B>
+        </Color3>
+      </Properties>
+    </Item>
+    <Item class="SunRaysEffect" referent="4">
+      <Properties>
+        <string name="Name">SunRays</string>
+        <float name="Intensity">0.06</float>
+        <float name="Spread">0.6</float>
+      </Properties>
+    </Item>
+  </Item>
+  <Item class="ReplicatedStorage" referent="5">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="6">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[--!strict
+-- Valeurs de réglage du jeu. ATTENTION : ce fichier est lisible par les clients.
+-- Rien de secret ici, et le serveur ne fait jamais confiance à une valeur envoyée par un client.
+
+return table.freeze({
+	GAME_NAME = "Skyfjord",
+	VILLAGE_NAME = "Halvik",
+	SANCTUARY_NAME = "Le Sanctuaire Caché",
+	BUILD_PHASE = 0,
+})
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Folder" referent="8">
+        <Properties>
+          <string name="Name">Data</string>
+        </Properties>
+        <Item class="ModuleScript" referent="9">
+          <Properties>
+            <string name="Name">ProfileSchema</string>
+            <string name="Source"><![CDATA[--!strict
+-- Schéma du profil joueur : valeurs par défaut, migrations, réconciliation.
+-- Module PUR (aucun require, aucune API Roblox) : testable hors de Roblox avec Lune.
+--
+-- RÈGLE : toute modification de la forme des données = CURRENT_VERSION + 1
+-- et une migration dans MIGRATIONS. Ne jamais supprimer un champ sans migration.
+
+export type DragonRecord = {
+	id: string,
+	species: string,
+	name: string,
+	level: number,
+	xp: number,
+	bond: number,
+}
+
+export type PlayerProfile = {
+	version: number,
+	coins: number,
+	stats: {
+		visits: number,
+		firstJoin: number,
+		lastJoin: number,
+		playTime: number,
+	},
+	dragons: { [string]: DragonRecord },
+	activeDragon: string?,
+	settings: {
+		music: number,
+		sfx: number,
+		graphics: string,
+		language: string,
+	},
+	story: {
+		chapter: number,
+		flags: { [string]: boolean },
+	},
+}
+
+local ProfileSchema = {}
+
+ProfileSchema.CURRENT_VERSION = 1
+
+-- Migration de la version N vers N+1. Exemple pour plus tard :
+-- [1] = function(data) data.newField = 0 return data end,
+local MIGRATIONS: { [number]: (any) -> any } = {}
+
+local function deepCopy(value: any): any
+	if type(value) ~= "table" then
+		return value
+	end
+	local copy: { [any]: any } = {}
+	for key, child in value do
+		copy[key] = deepCopy(child)
+	end
+	return copy
+end
+
+-- Ajoute les champs manquants (ou de mauvais type) à partir du modèle, sans écraser le reste.
+local function reconcile(target: { [any]: any }, template: { [any]: any })
+	for key, templateValue in template do
+		local current = target[key]
+		if current == nil then
+			target[key] = deepCopy(templateValue)
+		elseif type(templateValue) == "table" then
+			if type(current) ~= "table" then
+				target[key] = deepCopy(templateValue)
+			else
+				reconcile(current, templateValue)
+			end
+		elseif type(current) ~= type(templateValue) then
+			target[key] = templateValue
+		end
+	end
+end
+
+function ProfileSchema.new(now: number): PlayerProfile
+	return {
+		version = ProfileSchema.CURRENT_VERSION,
+		coins = 0,
+		stats = {
+			visits = 0,
+			firstJoin = now,
+			lastJoin = now,
+			playTime = 0,
+		},
+		dragons = {},
+		activeDragon = nil,
+		settings = {
+			music = 0.8,
+			sfx = 1,
+			graphics = "auto",
+			language = "auto",
+		},
+		story = {
+			chapter = 0,
+			flags = {},
+		},
+	}
+end
+
+-- Transforme une valeur brute lue dans le DataStore en profil valide et à jour.
+-- Lève une erreur si la donnée est inexploitable : l'appelant ne doit ALORS PAS
+-- jouer avec un profil vide (il écraserait la vraie sauvegarde).
+function ProfileSchema.load(raw: any, now: number): PlayerProfile
+	if raw == nil then
+		return ProfileSchema.new(now)
+	end
+	if type(raw) ~= "table" then
+		error(`ProfileSchema: donnée corrompue (type {type(raw)})`)
+	end
+	local data = deepCopy(raw)
+	if type(data.version) ~= "number" then
+		data.version = 1
+	end
+	if data.version > ProfileSchema.CURRENT_VERSION then
+		error(
+			`ProfileSchema: profil v{data.version} plus récent que ce serveur (v{ProfileSchema.CURRENT_VERSION})`
+		)
+	end
+	while data.version < ProfileSchema.CURRENT_VERSION do
+		local step = MIGRATIONS[data.version]
+		if step == nil then
+			error(`ProfileSchema: migration manquante depuis v{data.version}`)
+		end
+		data = step(data)
+		data.version += 1
+	end
+	reconcile(data, ProfileSchema.new(now) :: any)
+	return data :: PlayerProfile
+end
+
+ProfileSchema.deepCopy = deepCopy
+
+return ProfileSchema
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="ModuleScript" referent="10">
+        <Properties>
+          <string name="Name">Net</string>
+          <string name="Source"><![CDATA[--!strict
+-- Toutes les RemoteEvents du jeu, définies à UN seul endroit.
+--   * Le SERVEUR les crée (Net.setupServer, appelé une fois au démarrage).
+--   * Le client ne fait que les attendre.
+--   * Chaque message client -> serveur passe par : limite de fréquence, puis validation,
+--     puis seulement le handler. Un message invalide est ignoré en silence.
+--
+-- Ajouter une remote = 1 ligne dans DEFINITIONS + 1 nom dans RemoteName.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local RateLimiter = require(script.Parent.Util.RateLimiter)
+
+type Direction = "ToClient" | "ToServer"
+type Definition = {
+	direction: Direction,
+	capacity: number?, -- rafale max (ToServer)
+	refillPerSecond: number?, -- messages/s en continu (ToServer)
+}
+
+export type RemoteName = "ProfileView" | "ClientReady"
+
+local DEFINITIONS: { [RemoteName]: Definition } = {
+	ProfileView = { direction = "ToClient" },
+	ClientReady = { direction = "ToServer", capacity = 3, refillPerSecond = 0.2 },
+}
+
+export type Validator = (player: Player, ...any) -> boolean
+
+local FOLDER_NAME = "Remotes"
+local DEFAULT_CAPACITY = 10
+local DEFAULT_REFILL = 5
+
+local remotes: { [string]: RemoteEvent } = {}
+
+local Net = {}
+
+-- Validateur pour les remotes sans contenu.
+function Net.noPayload(_player: Player, ...: any): boolean
+	return select("#", ...) == 0
+end
+
+function Net.setupServer()
+	assert(RunService:IsServer(), "Net.setupServer est réservé au serveur")
+	assert(ReplicatedStorage:FindFirstChild(FOLDER_NAME) == nil, "Net.setupServer appelé deux fois")
+	local folder = Instance.new("Folder")
+	folder.Name = FOLDER_NAME
+	for name in DEFINITIONS do
+		local remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = folder
+		remotes[name] = remote
+	end
+	folder.Parent = ReplicatedStorage
+end
+
+local function getDefinition(name: RemoteName): Definition
+	local definition = DEFINITIONS[name]
+	assert(definition ~= nil, `Net : remote inconnue "{name}"`)
+	return definition
+end
+
+local function getRemote(name: RemoteName): RemoteEvent
+	local cached = remotes[name]
+	if cached then
+		return cached
+	end
+	getDefinition(name)
+	local folder = ReplicatedStorage:WaitForChild(FOLDER_NAME)
+	local instance = folder:WaitForChild(name)
+	assert(instance:IsA("RemoteEvent"), `Net : {name} n'est pas une RemoteEvent`)
+	remotes[name] = instance
+	return instance
+end
+
+-- SERVEUR : écoute une remote client -> serveur, avec limite + validation.
+function Net.onServer(
+	name: RemoteName,
+	validate: Validator,
+	handler: (Player, ...any) -> ()
+): RBXScriptConnection
+	assert(RunService:IsServer(), "Net.onServer est réservé au serveur")
+	local definition = getDefinition(name)
+	assert(definition.direction == "ToServer", `Net : {name} n'est pas une remote ToServer`)
+
+	local limiter =
+		RateLimiter.new(definition.capacity or DEFAULT_CAPACITY, definition.refillPerSecond or DEFAULT_REFILL)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		limiter:forget(player)
+	end)
+
+	return getRemote(name).OnServerEvent:Connect(function(player: Player, ...: any)
+		if not limiter:allow(player, os.clock()) then
+			return
+		end
+		local ran, valid = pcall(validate, player, ...)
+		if not ran or valid ~= true then
+			return
+		end
+		handler(player, ...)
+	end)
+end
+
+-- SERVEUR -> un client
+function Net.fireClient(player: Player, name: RemoteName, ...: any)
+	assert(getDefinition(name).direction == "ToClient", `Net : {name} n'est pas une remote ToClient`)
+	getRemote(name):FireClient(player, ...)
+end
+
+-- SERVEUR -> tous les clients
+function Net.fireAllClients(name: RemoteName, ...: any)
+	assert(getDefinition(name).direction == "ToClient", `Net : {name} n'est pas une remote ToClient`)
+	getRemote(name):FireAllClients(...)
+end
+
+-- CLIENT : écoute une remote serveur -> client
+function Net.onClient(name: RemoteName, handler: (...any) -> ()): RBXScriptConnection
+	assert(RunService:IsClient(), "Net.onClient est réservé au client")
+	assert(getDefinition(name).direction == "ToClient", `Net : {name} n'est pas une remote ToClient`)
+	return getRemote(name).OnClientEvent:Connect(handler)
+end
+
+-- CLIENT -> serveur
+function Net.send(name: RemoteName, ...: any)
+	assert(RunService:IsClient(), "Net.send est réservé au client")
+	assert(getDefinition(name).direction == "ToServer", `Net : {name} n'est pas une remote ToServer`)
+	getRemote(name):FireServer(...)
+end
+
+return Net
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="11">
+        <Properties>
+          <string name="Name">Types</string>
+          <string name="Source"><![CDATA[--!strict
+-- Types qui traversent la frontière client/serveur.
+
+local ProfileSchema = require(script.Parent.Data.ProfileSchema)
+
+export type PlayerProfile = ProfileSchema.PlayerProfile
+export type DragonRecord = ProfileSchema.DragonRecord
+
+export type DataMode = "DataStore" | "Memory"
+
+-- Ce que le client a le droit de voir de son profil (jamais le profil brut).
+export type ProfileView = {
+	version: number,
+	coins: number,
+	visits: number,
+	playTimeMinutes: number,
+	dataMode: DataMode,
+}
+
+return {}
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Folder" referent="12">
+        <Properties>
+          <string name="Name">Util</string>
+        </Properties>
+        <Item class="ModuleScript" referent="13">
+          <Properties>
+            <string name="Name">Guard</string>
+            <string name="Source"><![CDATA[--!strict
+-- Vérifications de type pour TOUT ce qui arrive du client. Le client peut envoyer
+-- n'importe quoi (NaN, inf, tables piégées, chaînes géantes) : on vérifie avant d'utiliser.
+
+local Guard = {}
+
+function Guard.isFiniteNumber(value: any): boolean
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+function Guard.isNumberInRange(value: any, min: number, max: number): boolean
+	return Guard.isFiniteNumber(value) and value >= min and value <= max
+end
+
+function Guard.isInteger(value: any): boolean
+	return Guard.isFiniteNumber(value) and math.floor(value) == value
+end
+
+function Guard.isShortString(value: any, maxLength: number): boolean
+	return type(value) == "string" and #value <= maxLength and utf8.len(value) ~= nil
+end
+
+function Guard.isOneOf(value: any, options: { string }): boolean
+	return type(value) == "string" and table.find(options, value) ~= nil
+end
+
+function Guard.isFiniteVector3(value: any): boolean
+	return typeof(value) == "Vector3"
+		and Guard.isFiniteNumber(value.X)
+		and Guard.isFiniteNumber(value.Y)
+		and Guard.isFiniteNumber(value.Z)
+end
+
+return Guard
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="14">
+          <Properties>
+            <string name="Name">RateLimiter</string>
+            <string name="Source"><![CDATA[--!strict
+-- Limiteur de fréquence « seau à jetons », un seau par clé (en général un Player).
+-- Module PUR : l'appelant fournit l'heure (os.clock()), donc testable hors Roblox.
+
+export type RateLimiter = {
+	allow: (self: RateLimiter, key: any, now: number) -> boolean,
+	forget: (self: RateLimiter, key: any) -> (),
+}
+
+type Bucket = { tokens: number, last: number }
+
+local RateLimiter = {}
+
+function RateLimiter.new(capacity: number, refillPerSecond: number): RateLimiter
+	assert(capacity >= 1, "RateLimiter: capacity doit être >= 1")
+	assert(refillPerSecond > 0, "RateLimiter: refillPerSecond doit être > 0")
+
+	local buckets: { [any]: Bucket } = {}
+
+	local limiter: RateLimiter = {
+		allow = function(_self: RateLimiter, key: any, now: number): boolean
+			local bucket = buckets[key]
+			if bucket == nil then
+				bucket = { tokens = capacity, last = now }
+				buckets[key] = bucket
+			end
+			local elapsed = math.max(0, now - bucket.last)
+			bucket.tokens = math.min(capacity, bucket.tokens + elapsed * refillPerSecond)
+			bucket.last = now
+			if bucket.tokens >= 1 then
+				bucket.tokens -= 1
+				return true
+			end
+			return false
+		end,
+		forget = function(_self: RateLimiter, key: any)
+			buckets[key] = nil
+		end,
+	}
+	return limiter
+end
+
+return RateLimiter
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="15">
+          <Properties>
+            <string name="Name">Signal</string>
+            <string name="Source"><![CDATA[--!strict
+-- Petit Signal typé pour la communication entre systèmes (pas de _G).
+-- Exemple : PlayerData.ProfileLoaded:Connect(function(player, profile) ... end)
+
+export type Connection = {
+	Connected: boolean,
+	Disconnect: (self: Connection) -> (),
+}
+
+export type Signal<T...> = {
+	Connect: (self: Signal<T...>, handler: (T...) -> ()) -> Connection,
+	Once: (self: Signal<T...>, handler: (T...) -> ()) -> Connection,
+	Fire: (self: Signal<T...>, T...) -> (),
+	DisconnectAll: (self: Signal<T...>) -> (),
+}
+
+local Signal = {}
+
+function Signal.new<T...>(): Signal<T...>
+	local handlers: { [Connection]: (T...) -> () } = {}
+
+	local function connect(handler: (T...) -> ()): Connection
+		local connection: Connection
+		connection = {
+			Connected = true,
+			Disconnect = function(_self: Connection)
+				connection.Connected = false
+				handlers[connection] = nil
+			end,
+		}
+		handlers[connection] = handler
+		return connection
+	end
+
+	local signal: Signal<T...> = {
+		Connect = function(_self: Signal<T...>, handler: (T...) -> ()): Connection
+			return connect(handler)
+		end,
+		Once = function(_self: Signal<T...>, handler: (T...) -> ()): Connection
+			local connection: Connection
+			connection = connect(function(...: T...)
+				connection:Disconnect()
+				handler(...)
+			end)
+			return connection
+		end,
+		Fire = function(_self: Signal<T...>, ...: T...)
+			-- copie : un handler peut se déconnecter pendant l'envoi
+			local snapshot: { (T...) -> () } = {}
+			for _, handler in handlers do
+				table.insert(snapshot, handler)
+			end
+			for _, handler in snapshot do
+				task.spawn(handler, ...)
+			end
+		end,
+		DisconnectAll = function(_self: Signal<T...>)
+			for connection in handlers do
+				connection.Connected = false
+			end
+			table.clear(handlers)
+		end,
+	}
+	return signal
+end
+
+return Signal
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="16">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Script" referent="17">
+      <Properties>
+        <string name="Name">Server</string>
+        <token name="RunContext">0</token>
+        <string name="Source"><![CDATA[--!strict
+-- POINT D'ENTRÉE SERVEUR (le seul Script serveur du jeu).
+-- Démarrage en 2 étapes : init() de TOUS les systèmes (branchements, sans attente),
+-- puis start() de tous (boucles, chargements). Tout le reste est en ModuleScripts.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"))
+
+type System = {
+	init: (() -> ())?,
+	start: (() -> ())?,
+}
+
+-- Les remotes doivent exister avant que les systèmes s'y branchent.
+Net.setupServer()
+
+local systemsFolder = script:WaitForChild("Systems")
+local systems: { [string]: System } = {}
+
+for _, child in systemsFolder:GetChildren() do
+	if child:IsA("ModuleScript") then
+		systems[child.Name] = require(child) :: any
+	end
+end
+
+for name, system in systems do
+	if system.init then
+		local ok, err = pcall(system.init)
+		if not ok then
+			warn(`[Server] init de {name} a échoué : {err}`)
+		end
+	end
+end
+
+for _, system in systems do
+	if system.start then
+		task.spawn(system.start)
+	end
+end
+
+print("[Server] démarré")
+]]></string>
+      </Properties>
+      <Item class="Folder" referent="18">
+        <Properties>
+          <string name="Name">Systems</string>
+        </Properties>
+        <Item class="ModuleScript" referent="19">
+          <Properties>
+            <string name="Name">PlayerData</string>
+            <string name="Source"><![CDATA[--!strict
+-- PlayerData : la SEULE porte d'entrée vers les sauvegardes.
+--
+-- Garanties :
+--   * Verrou de session : un profil n'est chargé que par UN serveur à la fois (anti-duplication).
+--   * Toutes les écritures passent par UpdateAsync, avec nouvelles tentatives et délai croissant.
+--   * Sauvegarde auto (étalée entre joueurs), à la sortie du joueur et à l'arrêt du serveur (BindToClose).
+--   * Données versionnées (voir shared/Data/ProfileSchema).
+--   * Si le chargement échoue en ligne : le joueur est expulsé avec un message, JAMAIS de profil vide
+--     (sinon sa prochaine sauvegarde effacerait sa vraie progression).
+--   * Dans Studio sans accès aux API : mode « Mémoire » (rien n'est sauvegardé), pour pouvoir tester.
+--
+-- Le reste du jeu ne touche JAMAIS au DataStore : il lit/modifie le profil en mémoire via PlayerData.get().
+
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local ProfileSchema = require(Shared.Data.ProfileSchema)
+local Signal = require(Shared.Util.Signal)
+local Types = require(Shared.Types)
+
+type PlayerProfile = Types.PlayerProfile
+type DataMode = Types.DataMode
+
+type StoredRecord = {
+	data: any,
+	lock: { session: string, time: number }?,
+	savedAt: number,
+}
+
+type Session = {
+	player: Player,
+	key: string,
+	profile: PlayerProfile,
+	lastPlayTick: number,
+	nextAutosave: number,
+	saving: boolean,
+	released: boolean,
+}
+
+local STORE_NAME = "PlayerData_v1"
+local KEY_PREFIX = "u_"
+local AUTOSAVE_INTERVAL = 60
+local LOCK_STALE_SECONDS = AUTOSAVE_INTERVAL * 3 -- un serveur planté libère son verrou tout seul
+local CALL_ATTEMPTS = 5
+local LOCKED_RETRIES = 6 -- ~30 s d'attente si un autre serveur finit de sauvegarder
+local LOCKED_RETRY_DELAY = 5
+local SHUTDOWN_TIMEOUT = 25
+
+local IS_STUDIO = RunService:IsStudio()
+local SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
+
+local MSG_LOCKED = "Ta progression est encore en cours de sauvegarde sur un autre serveur. "
+	.. "Reviens dans quelques secondes !\n(Your data is still saving on another server, please rejoin shortly.)"
+local MSG_LOAD_FAILED = "Impossible de charger ta progression pour le moment (elle est en sécurité). "
+	.. "Réessaie dans un instant.\n(Could not load your data right now. It is safe, please rejoin.)"
+local MSG_SESSION_STOLEN =
+	"Ta partie a été ouverte sur un autre serveur.\n(Your profile was opened on another server.)"
+
+local PlayerData = {}
+
+PlayerData.ProfileLoaded = Signal.new() :: Signal.Signal<Player, PlayerProfile>
+
+local mode: DataMode = "DataStore"
+local store: DataStore? = nil
+local sessions: { [Player]: Session } = {}
+local activeWrites = 0
+
+-- Appelle fn avec pcall, en réessayant avec un délai croissant (1, 2, 4, 8 s).
+local function withRetry(label: string, fn: () -> ()): boolean
+	local delaySeconds = 1
+	for attempt = 1, CALL_ATTEMPTS do
+		local ok, err = pcall(fn)
+		if ok then
+			return true
+		end
+		warn(`[PlayerData] {label} : tentative {attempt}/{CALL_ATTEMPTS} échouée : {err}`)
+		if attempt < CALL_ATTEMPTS then
+			task.wait(delaySeconds)
+			delaySeconds = math.min(delaySeconds * 2, 16)
+		end
+	end
+	return false
+end
+
+local function buildView(profile: PlayerProfile): Types.ProfileView
+	return {
+		version = profile.version,
+		coins = profile.coins,
+		visits = profile.stats.visits,
+		playTimeMinutes = math.floor(profile.stats.playTime / 60),
+		dataMode = mode,
+	}
+end
+
+local function sendView(session: Session)
+	Net.fireClient(session.player, "ProfileView", buildView(session.profile))
+end
+
+local function accumulatePlayTime(session: Session)
+	local now = os.clock()
+	session.profile.stats.playTime += now - session.lastPlayTick
+	session.lastPlayTick = now
+end
+
+type LoadResult = "ok" | "locked" | "failed"
+
+-- Réclame le verrou et charge le profil en UNE opération atomique.
+local function claimAndLoad(key: string): (LoadResult, PlayerProfile?)
+	local dataStore = store
+	if dataStore == nil then
+		return "failed", nil
+	end
+
+	local result: LoadResult = "failed"
+	local loaded: PlayerProfile? = nil
+
+	local ok = withRetry(`chargement {key}`, function()
+		dataStore:UpdateAsync(key, function(old: any): StoredRecord?
+			-- Cette fonction peut être rappelée : on réinitialise à chaque passage, et on ne yield jamais.
+			result = "failed"
+			loaded = nil
+			if old ~= nil and type(old) ~= "table" then
+				error("enregistrement corrompu")
+			end
+			local record = old :: StoredRecord?
+			local now = os.time()
+			if record and record.lock and record.lock.session ~= SESSION_ID then
+				if now - record.lock.time < LOCK_STALE_SECONDS then
+					result = "locked"
+					return nil -- annule l'écriture
+				end
+			end
+			local profile = ProfileSchema.load(if record then record.data else nil, now)
+			result = "ok"
+			loaded = profile
+			return {
+				data = profile,
+				lock = { session = SESSION_ID, time = now },
+				savedAt = now,
+			}
+		end)
+	end)
+
+	if not ok then
+		return "failed", nil
+	end
+	return result, loaded
+end
+
+-- Écrit le profil. release = true libère le verrou (sortie du joueur / arrêt).
+local function writeSession(session: Session, release: boolean)
+	local dataStore = store
+	if mode ~= "DataStore" or dataStore == nil then
+		return
+	end
+
+	-- une seule écriture à la fois par joueur
+	while session.saving do
+		task.wait(0.1)
+	end
+	session.saving = true
+	activeWrites += 1
+
+	accumulatePlayTime(session)
+	local snapshot = ProfileSchema.deepCopy(session.profile)
+	local lockLost = false
+
+	local ok = withRetry(`sauvegarde {session.key}`, function()
+		dataStore:UpdateAsync(session.key, function(old: any): StoredRecord?
+			lockLost = false
+			local record = old :: StoredRecord?
+			if record and record.lock and record.lock.session ~= SESSION_ID then
+				-- un autre serveur a repris ce profil : on n'écrase surtout pas
+				lockLost = true
+				return nil
+			end
+			local now = os.time()
+			return {
+				data = snapshot,
+				lock = if release then nil else { session = SESSION_ID, time = now },
+				savedAt = now,
+			}
+		end)
+	end)
+
+	session.saving = false
+	activeWrites -= 1
+
+	if not ok then
+		warn(`[PlayerData] la sauvegarde de {session.key} a échoué après {CALL_ATTEMPTS} tentatives`)
+	elseif lockLost and not release then
+		warn(`[PlayerData] verrou perdu pour {session.key}, expulsion pour éviter une duplication`)
+		session.released = true
+		sessions[session.player] = nil
+		session.player:Kick(MSG_SESSION_STOLEN)
+	end
+end
+
+local function releaseSession(session: Session)
+	if session.released then
+		return
+	end
+	session.released = true
+	sessions[session.player] = nil
+	writeSession(session, true)
+end
+
+local function onPlayerAdded(player: Player)
+	local key = KEY_PREFIX .. tostring(player.UserId)
+	local profile: PlayerProfile? = nil
+
+	if mode == "Memory" then
+		profile = ProfileSchema.new(os.time())
+	else
+		for attempt = 1, LOCKED_RETRIES do
+			local result, loaded = claimAndLoad(key)
+			if result == "ok" then
+				profile = loaded
+				break
+			elseif result == "failed" then
+				player:Kick(MSG_LOAD_FAILED)
+				return
+			end
+			-- "locked" : un autre serveur termine sa sauvegarde, on patiente
+			if attempt < LOCKED_RETRIES then
+				task.wait(LOCKED_RETRY_DELAY)
+			end
+			if player.Parent == nil then
+				return
+			end
+		end
+		if profile == nil then
+			player:Kick(MSG_LOCKED)
+			return
+		end
+	end
+
+	assert(profile, "profil attendu")
+	local now = os.time()
+	profile.stats.visits += 1
+	profile.stats.lastJoin = now
+
+	local session: Session = {
+		player = player,
+		key = key,
+		profile = profile,
+		lastPlayTick = os.clock(),
+		-- autosaves étalées : chaque joueur a son propre décalage
+		nextAutosave = os.clock() + AUTOSAVE_INTERVAL + (player.UserId % AUTOSAVE_INTERVAL),
+		saving = false,
+		released = false,
+	}
+
+	-- Le joueur est parti pendant le chargement : on libère tout de suite le verrou.
+	if player.Parent == nil then
+		session.released = true
+		writeSession(session, true)
+		return
+	end
+
+	sessions[player] = session
+	sendView(session)
+	PlayerData.ProfileLoaded:Fire(player, profile)
+end
+
+local function onPlayerRemoving(player: Player)
+	local session = sessions[player]
+	if session then
+		releaseSession(session)
+	end
+end
+
+local function autosaveLoop()
+	while true do
+		task.wait(1)
+		local now = os.clock()
+		for _, session in sessions do
+			if not session.saving and not session.released and now >= session.nextAutosave then
+				session.nextAutosave = now + AUTOSAVE_INTERVAL
+				task.spawn(writeSession, session, false)
+			end
+		end
+	end
+end
+
+local function onShutdown()
+	for _, session in sessions do
+		task.spawn(releaseSession, session)
+	end
+	local deadline = os.clock() + (if IS_STUDIO then 5 else SHUTDOWN_TIMEOUT)
+	while activeWrites > 0 and os.clock() < deadline do
+		task.wait(0.1)
+	end
+end
+
+-- Choisit DataStore ou Mémoire. En ligne : toujours DataStore.
+local function resolveMode()
+	local ok, result = pcall(function(): DataStore
+		return DataStoreService:GetDataStore(STORE_NAME)
+	end)
+	if ok then
+		store = result
+	end
+
+	if not IS_STUDIO then
+		assert(ok, `[PlayerData] DataStore indisponible : {result}`)
+		return
+	end
+
+	-- Studio : on teste l'accès une fois. Sans « Enable Studio Access to API Services », on passe en mémoire.
+	local probeOk = false
+	if ok then
+		probeOk = pcall(function()
+			result:GetAsync("__studio_probe")
+		end)
+	end
+	if not probeOk then
+		mode = "Memory"
+		warn(
+			"[PlayerData] Studio sans accès aux DataStores : mode MÉMOIRE (rien n'est sauvegardé). "
+				.. "Pour tester la sauvegarde : publie le jeu, puis Game Settings > Security > "
+				.. "Enable Studio Access to API Services."
+		)
+	end
+end
+
+-- API publique ------------------------------------------------------------------
+
+-- Profil en mémoire d'un joueur (nil tant qu'il n'est pas chargé).
+-- Les systèmes serveur modifient CE tableau ; il est sauvegardé automatiquement.
+function PlayerData.get(player: Player): PlayerProfile?
+	local session = sessions[player]
+	return if session then session.profile else nil
+end
+
+function PlayerData.getMode(): DataMode
+	return mode
+end
+
+-- Renvoie au client la vue publique de son profil (à appeler après une modification visible).
+function PlayerData.refresh(player: Player)
+	local session = sessions[player]
+	if session then
+		sendView(session)
+	end
+end
+
+-- Cycle de vie (appelé par init.server) ---------------------------------------
+
+function PlayerData.init()
+	Net.onServer("ClientReady", Net.noPayload, function(player: Player)
+		PlayerData.refresh(player)
+	end)
+end
+
+function PlayerData.start()
+	resolveMode()
+	print(`[PlayerData] mode = {mode}, session = {SESSION_ID}`)
+
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(onPlayerRemoving)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+
+	game:BindToClose(onShutdown)
+	task.spawn(autosaveLoop)
+end
+
+return PlayerData
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="20">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="21">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="22">
+        <Properties>
+          <string name="Name">Client</string>
+          <string name="Source"><![CDATA[--!strict
+-- POINT D'ENTRÉE CLIENT (le seul LocalScript du jeu).
+-- Même démarrage en 2 étapes que le serveur, avec des « Controllers ».
+
+type Controller = {
+	init: (() -> ())?,
+	start: (() -> ())?,
+}
+
+local controllersFolder = script:WaitForChild("Controllers")
+local controllers: { [string]: Controller } = {}
+
+for _, child in controllersFolder:GetChildren() do
+	if child:IsA("ModuleScript") then
+		controllers[child.Name] = require(child) :: any
+	end
+end
+
+for name, controller in controllers do
+	if controller.init then
+		local ok, err = pcall(controller.init)
+		if not ok then
+			warn(`[Client] init de {name} a échoué : {err}`)
+		end
+	end
+end
+
+for _, controller in controllers do
+	if controller.start then
+		task.spawn(controller.start)
+	end
+end
+
+print("[Client] démarré")
+]]></string>
+        </Properties>
+        <Item class="Folder" referent="23">
+          <Properties>
+            <string name="Name">Controllers</string>
+          </Properties>
+          <Item class="ModuleScript" referent="24">
+            <Properties>
+              <string name="Name">StatusHud</string>
+              <string name="Source"><![CDATA[--!strict
+-- Panneau de diagnostic de la Phase 0 : prouve que client, serveur, remotes et sauvegarde
+-- fonctionnent ensemble. Il sera remplacé par la vraie interface en Phase 1.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Net = require(Shared.Net)
+local Types = require(Shared.Types)
+
+local StatusHud = {}
+
+local label: TextLabel? = nil
+
+local function render(view: Types.ProfileView?)
+	local target = label
+	if target == nil then
+		return
+	end
+	if view == nil then
+		target.Text = `<b>{Config.GAME_NAME}</b>  ·  Phase {Config.BUILD_PHASE}\nChargement du profil…`
+		return
+	end
+	local modeText = if view.dataMode == "DataStore"
+		then `<font color="#7CE38B">Sauvegarde : DataStore ✔</font>`
+		else `<font color="#FFC861">Sauvegarde : Mémoire (Studio, rien n'est enregistré)</font>`
+	target.Text = table.concat({
+		`<b>{Config.GAME_NAME}</b>  ·  Phase {Config.BUILD_PHASE}`,
+		modeText,
+		`Visites : {view.visits}   ·   Temps de jeu : {view.playTimeMinutes} min`,
+		`Version du profil : v{view.version}`,
+	}, "\n")
+end
+
+function StatusHud.init()
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "StatusHud"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = false
+
+	local frame = Instance.new("Frame")
+	frame.AnchorPoint = Vector2.new(0, 0)
+	frame.Position = UDim2.fromOffset(12, 12)
+	frame.Size = UDim2.fromScale(0.3, 0)
+	frame.AutomaticSize = Enum.AutomaticSize.Y
+	frame.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
+	frame.BackgroundTransparency = 0.25
+	frame.Parent = gui
+
+	local sizeLimit = Instance.new("UISizeConstraint")
+	sizeLimit.MinSize = Vector2.new(260, 0)
+	sizeLimit.MaxSize = Vector2.new(420, math.huge)
+	sizeLimit.Parent = frame
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 10)
+	corner.Parent = frame
+
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0, 10)
+	padding.PaddingBottom = UDim.new(0, 10)
+	padding.PaddingLeft = UDim.new(0, 12)
+	padding.PaddingRight = UDim.new(0, 12)
+	padding.Parent = frame
+
+	local text = Instance.new("TextLabel")
+	text.BackgroundTransparency = 1
+	text.Size = UDim2.fromScale(1, 0)
+	text.AutomaticSize = Enum.AutomaticSize.Y
+	text.Font = Enum.Font.GothamMedium
+	text.TextSize = 16
+	text.TextColor3 = Color3.fromRGB(235, 230, 220)
+	text.TextXAlignment = Enum.TextXAlignment.Left
+	text.TextWrapped = true
+	text.RichText = true
+	text.Parent = frame
+
+	label = text
+	render(nil)
+	gui.Parent = playerGui
+end
+
+function StatusHud.start()
+	Net.onClient("ProfileView", function(view: Types.ProfileView)
+		render(view)
+	end)
+	Net.send("ClientReady")
+end
+
+return StatusHud
+]]></string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="25">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <float name="Gravity">196.2</float>
+      <bool name="NeedsPivotMigration">false</bool>
+      <bool name="StreamingEnabled">true</bool>
+    </Properties>
+    <Item class="Part" referent="26">
+      <Properties>
+        <string name="Name">Phase0Sol</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <Color3uint8 name="Color3uint8">6063434</Color3uint8>
+        <token name="Material">1280</token>
+        <Vector3 name="Position">
+          <X>0</X>
+          <Y>-2</Y>
+          <Z>0</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>512</X>
+          <Y>4</Y>
+          <Z>512</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="SpawnLocation" referent="27">
+      <Properties>
+        <string name="Name">SpawnLocation</string>
+        <bool name="Anchored">true</bool>
+        <Color3uint8 name="Color3uint8">7038561</Color3uint8>
+        <int name="Duration">0</int>
+        <token name="Material">800</token>
+        <Vector3 name="Position">
+          <X>0</X>
+          <Y>0.5</Y>
+          <Z>0</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>12</X>
+          <Y>1</Y>
+          <Z>12</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>

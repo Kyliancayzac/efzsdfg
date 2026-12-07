@@ -1,0 +1,34 @@
+name: Jeu dragons — vérifications
+
+on:
+  push:
+    paths: ["jeu-dragons/**", ".github/workflows/jeu-dragons.yml"]
+  pull_request:
+    paths: ["jeu-dragons/**"]
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: jeu-dragons
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer les outils (Rokit)
+        uses: CompeyDev/setup-rokit@v0.1.2
+        with:
+          path: jeu-dragons
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Formatage (StyLua)
+        run: stylua --check src tests
+
+      - name: Lint (Selene)
+        run: selene src
+
+      - name: Tests (Lune)
+        run: lune run tests/run.luau
+
+      - name: Construction du fichier Roblox (Rojo)
+        run: rojo build default.project.json -o Skyfjord.rbxlx

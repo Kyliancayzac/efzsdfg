@@ -5,3 +5,5 @@ roblox.yml
 Packages/
 .DS_Store
 Thumbs.db
+*.whl
+*.tar.gz

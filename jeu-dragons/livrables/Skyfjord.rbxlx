@@ -780,12 +780,15 @@ local function writeSession(session: Session, release: boolean)
 		return
 	end
 
+	-- Compté AVANT l'attente : l'arrêt du serveur (BindToClose) doit aussi attendre
+	-- une sauvegarde finale qui patiente derrière une sauvegarde auto en cours.
+	activeWrites += 1
+
 	-- une seule écriture à la fois par joueur
 	while session.saving do
 		task.wait(0.1)
 	end
 	session.saving = true
-	activeWrites += 1
 
 	accumulatePlayTime(session)
 	local snapshot = ProfileSchema.deepCopy(session.profile)

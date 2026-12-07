@@ -56,6 +56,11 @@ Règles :
 - `stylua src tests` (formatage) · `selene src` (lint ; `roblox.yml` est généré localement, non versionné)
 - `lune run tests/run.luau` (tests de la logique pure)
 - `rojo build default.project.json -o livrables/Skyfjord.rbxlx`
+- `lune run tests/sim/scenarios.luau` : **simulateur** (`tests/sim/RobloxSim.luau`) qui exécute le VRAI code du
+  `.rbxlx` dans un faux Roblox (serveurs, clients, remotes, DataStore partagé avec pannes, horloge accélérée,
+  vérification des classes/propriétés/types via la base de réflexion Roblox). Studio ne tourne pas sur Linux :
+  c'est notre façon de « tester le jeu ». Chaque nouveau système = de nouveaux scénarios. Ne simule pas la
+  physique ni le rendu : le vol (Phase 2) aura besoin de modules de logique pure testables + test Studio du propriétaire.
 - Pas de luau-lsp dans le conteneur cloud (GitHub releases bloquées) : relire attentivement les types stricts.
 - Outils installés via `cargo install` (rojo, stylua, selene, lune). Selene ne peut pas télécharger l'API dump
   tout seul ici : récupérer `API-Dump.json` depuis raw.githubusercontent.com (MaximumADHD/Roblox-Client-Tracker)

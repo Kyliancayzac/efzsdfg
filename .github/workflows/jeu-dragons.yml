@@ -32,3 +32,6 @@ jobs:
 
       - name: Construction du fichier Roblox (Rojo)
         run: rojo build default.project.json -o Skyfjord.rbxlx
+
+      - name: Simulation de parties (vrai code du fichier, faux Roblox)
+        run: lune run tests/sim/scenarios.luau Skyfjord.rbxlx

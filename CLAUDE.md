@@ -68,7 +68,8 @@ Règles :
 
 ## Avancement
 - [x] Phase 0 — architecture, réseau sécurisé, sauvegarde (verrou de session, retries, autosave,
-      BindToClose, versions), panneau de diagnostic, tests. Livrée, **en attente du test et de l'OK du propriétaire**.
+      BindToClose, versions), panneau de diagnostic, tests, simulateur. **Testée par le propriétaire dans Studio : OK**
+      (panneau affiché, mode Mémoire, Visites : 1).
 - [ ] Phase 1 — menu cinématique, ambiance (ciel, nuages, post-effets, qualité auto), village de Halvik jouable
 - [ ] Phase 2 — vol complet (PC/manette/mobile, caméra, effets, validation serveur)
 - [ ] Phase 3 — dragons : obtention, dressage, sauvegarde

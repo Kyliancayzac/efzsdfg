@@ -25,110 +25,106 @@
     "Workspace": {
       "$properties": {
         "StreamingEnabled": true,
+        "StreamingMinRadius": 256,
+        "StreamingTargetRadius": 1536,
         "Gravity": 196.2
-      },
-      "Phase0Sol": {
-        "$className": "Part",
-        "$properties": {
-          "Anchored": true,
-          "Size": [
-            512,
-            4,
-            512
-          ],
-          "Position": [
-            0,
-            -2,
-            0
-          ],
-          "Material": "Grass",
-          "Color": [
-            0.36,
-            0.52,
-            0.29
-          ],
-          "TopSurface": "Smooth",
-          "BottomSurface": "Smooth"
-        }
-      },
-      "SpawnLocation": {
-        "$className": "SpawnLocation",
-        "$properties": {
-          "Anchored": true,
-          "Size": [
-            12,
-            1,
-            12
-          ],
-          "Position": [
-            0,
-            0.5,
-            0
-          ],
-          "Material": "Slate",
-          "Color": [
-            0.42,
-            0.4,
-            0.38
-          ],
-          "Duration": 0
-        }
       }
     },
     "Lighting": {
       "$properties": {
         "Technology": "Future",
-        "ClockTime": 17.6,
-        "Brightness": 2.5,
+        "ClockTime": 17.75,
+        "GeographicLatitude": 48,
+        "Brightness": 2.6,
         "EnvironmentDiffuseScale": 1,
         "EnvironmentSpecularScale": 1,
-        "GlobalShadows": true
+        "GlobalShadows": true,
+        "Ambient": [
+          0.16,
+          0.15,
+          0.18
+        ],
+        "OutdoorAmbient": [
+          0.52,
+          0.45,
+          0.42
+        ],
+        "ExposureCompensation": 0.15
       },
       "Atmosphere": {
         "$className": "Atmosphere",
         "$properties": {
-          "Density": 0.32,
-          "Offset": 0.12,
+          "Density": 0.34,
+          "Offset": 0.1,
           "Color": [
-            0.78,
-            0.66,
+            0.8,
+            0.67,
             0.58
           ],
           "Decay": [
-            0.42,
+            0.44,
             0.36,
-            0.45
+            0.46
           ],
-          "Glare": 0.6,
-          "Haze": 1.6
+          "Glare": 1.1,
+          "Haze": 1.8
         }
       },
       "Bloom": {
         "$className": "BloomEffect",
         "$properties": {
-          "Intensity": 0.6,
-          "Size": 28,
-          "Threshold": 1.6
+          "Intensity": 0.7,
+          "Size": 26,
+          "Threshold": 1.4
         }
       },
       "SunRays": {
         "$className": "SunRaysEffect",
         "$properties": {
-          "Intensity": 0.06,
-          "Spread": 0.6
+          "Intensity": 0.08,
+          "Spread": 0.75
         }
       },
       "ColorCorrection": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
-          "Saturation": 0.08,
-          "Contrast": 0.06,
+          "Saturation": 0.12,
+          "Contrast": 0.08,
+          "Brightness": 0.01,
           "TintColor": [
             1.0,
-            0.96,
-            0.92
+            0.95,
+            0.9
           ]
         }
+      },
+      "DepthOfField": {
+        "$className": "DepthOfFieldEffect",
+        "$properties": {
+          "FarIntensity": 0.12,
+          "FocusDistance": 80,
+          "InFocusRadius": 140,
+          "NearIntensity": 0
+        }
+      },
+      "Sky": {
+        "$className": "Sky",
+        "$properties": {
+          "SunAngularSize": 14,
+          "MoonAngularSize": 9,
+          "StarCount": 3000,
+          "CelestialBodiesShown": true
+        }
+      }
+    },
+    "ReplicatedFirst": {
+      "Loading": {
+        "$path": "src/first/Loading.client.luau"
+      }
+    },
+    "Players": {
+      "$properties": {
+        "CharacterAutoLoads": false
       }
     }
   }

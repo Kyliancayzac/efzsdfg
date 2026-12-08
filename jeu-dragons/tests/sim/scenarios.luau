@@ -1,6 +1,6 @@
 --!nocheck
 -- Scénarios de jeu exécutés sur le VRAI fichier livré (livrables/Skyfjord.rbxlx) dans le simulateur.
---   lune run tests/sim/scenarios.luau [chemin/vers/Skyfjord.rbxlx]
+--   lune run tests/sim/scenarios.luau [chemin/vers/Skyfjord.rbxlx] [filtre sur le nom]
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -24,10 +24,16 @@ local function check(condition: any, message: string)
 end
 
 -- Lance un scénario. allowedWarnings : motifs d'avertissements attendus (les autres font échouer).
+local filter = process.args[2] -- optionnel : ne lance que les scénarios dont le nom contient ce texte
+
 local function scenario(name: string, allowedWarnings: { string }, fn: () -> ())
+	if filter and not string.find(name, filter, 1, true) then
+		return
+	end
 	Sim.resetLog()
 	local ok, err = pcall(fn)
 	Sim.wait(0.5)
+	Sim.killAll()
 	local problems = {}
 	if not ok then
 		table.insert(problems, tostring(err))
@@ -95,8 +101,8 @@ scenario(
 			screenHas(player, "Visites : 1"),
 			"le panneau n'affiche pas « Visites : 1 » :\n" .. Sim.readScreen(player)
 		)
-		check(screenHas(player, "Mémoire"), "le panneau n'indique pas le mode Mémoire")
-		check(screenHas(player, "Skyfjord"), "le titre n'apparaît pas")
+		check(screenHas(player, "désactivée"), "le panneau n'indique pas le mode Mémoire")
+		check(screenHas(player, "SKYFJORD"), "le titre n'apparaît pas")
 		check(hasPrint("[serveur] [Server] démarré"), "le serveur n'a pas affiché « démarré »")
 		check(hasPrint("[Client] démarré"), "le client n'a pas affiché « démarré »")
 		check(backend.writes == 0, "rien ne doit être écrit en mode Mémoire")
@@ -113,7 +119,7 @@ scenario(
 		local world = Sim.newServer({ placeFile = placeFile, backend = backend, studio = true })
 		Sim.startServer(world)
 		local player = Sim.addPlayer(world, 102)
-		check(screenHas(player, "Mémoire"), "mode Mémoire attendu")
+		check(screenHas(player, "désactivée"), "mode Mémoire attendu")
 		Sim.shutdown(world)
 	end
 )
@@ -123,7 +129,7 @@ scenario("Studio avec accès aux API : vraie sauvegarde", {}, function()
 	local world = Sim.newServer({ placeFile = placeFile, backend = backend, studio = true })
 	Sim.startServer(world)
 	local player = Sim.addPlayer(world, 103)
-	check(screenHas(player, "DataStore ✔"), "mode DataStore attendu")
+	check(screenHas(player, "activée ✔"), "mode DataStore attendu")
 	Sim.shutdown(world)
 	local record = Sim.readStore(backend, STORE, key(103))
 	check(record and record.lock == nil, "le verrou doit être libéré à l'arrêt")
@@ -136,7 +142,7 @@ scenario("Première visite, départ, retour sur un autre serveur : Visites 1 pui
 	local a = onlineServer(backend, "serveurA")
 	local player = Sim.addPlayer(a, 1)
 	check(screenHas(player, "Visites : 1"), "Visites : 1 attendu")
-	check(screenHas(player, "DataStore ✔"), "mode DataStore attendu")
+	check(screenHas(player, "activée ✔"), "mode DataStore attendu")
 	Sim.removePlayer(a, player)
 	check(
 		Sim.waitUntil(function()
@@ -455,6 +461,361 @@ scenario("Charge : 35 joueurs sur un serveur", {}, function()
 	check(maxWrites <= 4, `trop d'écritures sur une même clé : {maxWrites}`)
 	local duration = Sim.shutdown(world)
 	check(duration < 25, `arrêt trop long avec 35 joueurs : {duration} s`)
+end)
+
+-- Phase 1 : le monde, le menu, le village ---------------------------------------------------------
+
+local WORLD_TIMEOUT = 5000 -- temps de jeu virtuel (la construction est lente dans le simulateur)
+
+local function studioWorld(options: { locale: string? }?)
+	local world = Sim.newServer({
+		placeFile = placeFile,
+		backend = Sim.newBackend(),
+		studio = true,
+		locale = options and options.locale,
+	})
+	world.backend.unpublished = true
+	Sim.startServer(world)
+	return world
+end
+
+local function waitWorld(world): boolean
+	return Sim.waitUntil(function()
+		return world.dataModel.services.Workspace.props["@WorldReady"] == true
+	end, WORLD_TIMEOUT)
+end
+
+local function buttonVisible(player, name: string): boolean
+	local button = Sim.findGui(player, name)
+	return button ~= nil and Sim.isVisible(button)
+end
+
+local function waitButton(player, name: string, timeout: number?): boolean
+	return Sim.waitUntil(function()
+		return buttonVisible(player, name)
+	end, timeout or 30)
+end
+
+local function cameraType(world, player): string
+	return tostring(world.clients[player].camera.props.CameraType)
+end
+
+local function inGame(player): boolean
+	return player.props["@InGame"] == true
+end
+
+-- Joue jusqu'au village : attend le menu, clique JOUER, attend la fin de l'intro.
+local function playToVillage(world, player)
+	check(waitWorld(world), "le monde ne s'est jamais construit")
+	check(waitButton(player, "Play"), "bouton JOUER jamais visible :\n" .. Sim.readScreen(player))
+	Sim.click(world, player, "Play")
+	check(
+		Sim.waitUntil(function()
+			return inGame(player)
+		end, 60),
+		"le joueur n'est jamais arrivé dans le village"
+	)
+end
+
+local MEMORY_WARN = { "mode MÉMOIRE" }
+
+print("\nPhase 1 : monde, menu et village")
+
+scenario("Le monde se construit : terrain, eau, village, nature, point d'apparition", MEMORY_WARN, function()
+	local world = studioWorld()
+	check(waitWorld(world), "WorldReady jamais atteint")
+	local voxels = world.terrain.voxels
+	check((voxels.Grass or 0) > 1000, "pas assez d'herbe dans le terrain")
+	check((voxels.Water or 0) > 1000, "pas d'eau autour de l'île")
+	check((voxels.Rock or 0) > 0 and (voxels.Sand or 0) > 0, "roche et sable attendus")
+	check(world.terrain.fills > 0, "l'océan (FillBlock) n'a pas été rempli")
+	local root = Sim.findDescendant(world.dataModel.services.Workspace, function(c)
+		return c.Name == "World"
+	end)
+	check(root, "dossier World absent")
+	local counts = {}
+	local function countKinds(core)
+		for _, child in core.children do
+			local kind = string.match(child.Name, "^(%a+)%d+$")
+			if kind then
+				counts[kind] = (counts[kind] or 0) + 1
+			end
+		end
+	end
+	countKinds(Sim.findDescendant(root, function(c)
+		return c.Name == "Halvik"
+	end))
+	for kind, expected in { GreatHall = 1, Forge = 1, Roost = 1, House = 7, Arena = 1, Dock = 1, Sheep = 4 } do
+		check(counts[kind] == expected, `{kind} : {counts[kind] or 0} au lieu de {expected}`)
+	end
+	check(
+		Sim.findDescendant(root, function(c)
+			return c.ClassName == "SpawnLocation"
+		end),
+		"pas de SpawnLocation"
+	)
+	check(hasPrint("Halvik prête"), "le serveur n'a pas annoncé la fin de la construction")
+end)
+
+scenario("Le vol du menu passe au-dessus du relief et de tous les bâtiments", MEMORY_WARN, function()
+	local world = studioWorld()
+	check(waitWorld(world), "WorldReady jamais atteint")
+	local Config = Sim.requireFromPlace(world, "ReplicatedStorage.Shared.Config")
+	local Spline = Sim.requireFromPlace(world, "ReplicatedStorage.Shared.Util.Spline")
+	local Heightmap = Sim.requireFromPlace(world, "ReplicatedStorage.Shared.World.Heightmap")
+	local map = Heightmap.new()
+	local path = Spline.loop(Config.MENU_PATH)
+	-- boîtes englobantes (larges) de toutes les pièces du village et de la nature
+	local boxes = {}
+	local function collect(core)
+		for _, child in core.children do
+			local cf, size = child.props.CFrame, child.props.Size
+			if cf and size and child.Name ~= "Sea" and child.Name ~= "StreamFocus" then
+				-- demi-hauteur et rayon horizontal réels de la pièce orientée
+				local r, u, l = cf.RightVector, cf.UpVector, cf.LookVector
+				local hx, hy, hz = size.X / 2, size.Y / 2, size.Z / 2
+				local up = math.abs(r.Y) * hx + math.abs(u.Y) * hy + math.abs(l.Y) * hz
+				local ex = math.abs(r.X) * hx + math.abs(u.X) * hy + math.abs(l.X) * hz
+				local ez = math.abs(r.Z) * hx + math.abs(u.Z) * hy + math.abs(l.Z) * hz
+				local radius = math.sqrt(ex * ex + ez * ez)
+				table.insert(
+					boxes,
+					{ x = cf.Position.X, z = cf.Position.Z, top = cf.Position.Y + up, r = radius }
+				)
+			end
+			collect(child)
+		end
+	end
+	collect(world.dataModel.services.Workspace)
+	check(#boxes > 1000, "trop peu de pièces trouvées")
+	local worst = math.huge
+	local d = 0
+	while d < path.length do
+		local p = path.sample(d)
+		check(p.Y - math.max(map.height(p.X, p.Z), 0) > 30, `le dragon frôle le sol vers {p}`)
+		for _, b in boxes do
+			local dx, dz = p.X - b.x, p.Z - b.z
+			if dx * dx + dz * dz < (b.r + 18) ^ 2 then
+				worst = math.min(worst, p.Y - b.top)
+			end
+		end
+		d += 8
+	end
+	check(worst > 15, `le dragon passe trop près d'un bâtiment (marge {worst})`)
+end)
+
+scenario("Écran de chargement, puis menu ; personne n'apparaît avant JOUER", MEMORY_WARN, function()
+	local world = studioWorld()
+	local player = Sim.addPlayer(world, 201)
+	Sim.wait(3)
+	check(
+		Sim.findGui(player, "LoadingScreen") ~= nil,
+		"l'écran de chargement devrait être affiché pendant la construction"
+	)
+	check(
+		not buttonVisible(player, "Play"),
+		"le menu ne doit pas être cliquable avant que le monde soit prêt"
+	)
+	check(waitWorld(world), "WorldReady jamais atteint")
+	check(waitButton(player, "Play"), "menu jamais visible")
+	check(screenHas(player, "JOUER") and screenHas(player, "SKYFJORD"), "textes du menu manquants")
+	check(
+		Sim.waitUntil(function()
+			return Sim.findGui(player, "LoadingScreen") == nil
+		end, 30),
+		"l'écran de chargement ne disparaît pas"
+	)
+	check(player.props.Character == nil, "le personnage ne doit pas apparaître pendant le menu")
+	check(cameraType(world, player) == "Enum.CameraType.Scriptable", "caméra du menu attendue")
+end)
+
+scenario("JOUER : apparition, intro, caméra normale, interface du jeu", MEMORY_WARN, function()
+	local world = studioWorld()
+	local player = Sim.addPlayer(world, 202)
+	playToVillage(world, player)
+	check(player.props.Character ~= nil, "pas de personnage")
+	check(world.characterLoads == 1, `apparitions : {world.characterLoads}`)
+	check(
+		cameraType(world, player) == "Enum.CameraType.Custom",
+		"la caméra doit suivre le joueur après l'intro"
+	)
+	check(Sim.findGui(player, "MainMenu") == nil, "le menu aurait dû disparaître")
+	check(waitButton(player, "HudSettings", 5), "le bouton Réglages du jeu n'est pas visible")
+	Sim.click(world, player, "HudSettings")
+	check(waitButton(player, "CloseSettings", 5), "la fenêtre des réglages ne s'ouvre pas")
+	Sim.click(world, player, "CloseSettings")
+	check(
+		Sim.waitUntil(function()
+			return not buttonVisible(player, "CloseSettings")
+		end, 5),
+		"la fenêtre des réglages ne se ferme pas"
+	)
+end)
+
+scenario("Version anglaise : menu en anglais", MEMORY_WARN, function()
+	local world = studioWorld({ locale = "en-us" })
+	local player = Sim.addPlayer(world, 203)
+	check(waitWorld(world) and waitButton(player, "Play"), "menu jamais visible")
+	check(screenHas(player, "PLAY"), "menu anglais attendu :\n" .. Sim.readScreen(player))
+	check(not string.find(Sim.readScreen(player), "JOUER", 1, true), "du français dans la version anglaise")
+end)
+
+scenario("Triche : apparaître avant la fin de la construction, ou plusieurs fois", MEMORY_WARN, function()
+	local world = studioWorld()
+	local player = Sim.addPlayer(world, 204)
+	Sim.wait(2)
+	Sim.clientFire(world, player, "RequestSpawn")
+	Sim.wait(2)
+	check((world.characterLoads or 0) == 0, "apparition acceptée alors que le monde n'est pas prêt")
+	check(waitWorld(world), "WorldReady jamais atteint")
+	Sim.wait(5)
+	for _ = 1, 30 do
+		Sim.clientFire(world, player, "RequestSpawn")
+	end
+	Sim.wait(5)
+	check(world.characterLoads == 1, `une seule apparition attendue, obtenu {world.characterLoads}`)
+	Sim.wait(10)
+	Sim.clientFire(world, player, "RequestSpawn", "x", 1, 2)
+	Sim.wait(2)
+	check(world.characterLoads == 1, "une demande avec des arguments piégés a été acceptée")
+end)
+
+scenario("Mort : le joueur réapparaît au village", MEMORY_WARN, function()
+	local world = studioWorld()
+	local player = Sim.addPlayer(world, 205)
+	playToVillage(world, player)
+	local first = player.props.Character
+	Sim.killCharacter(player)
+	check(
+		Sim.waitUntil(function()
+			return player.props.Character ~= first and player.props.Character ~= nil
+		end, 15),
+		"pas de réapparition après la mort"
+	)
+	check(world.characterLoads == 2, `2 apparitions attendues, obtenu {world.characterLoads}`)
+end)
+
+scenario("Moutons : on peut les caresser (Bêêê !), avec un temps de repos", MEMORY_WARN, function()
+	local world = studioWorld()
+	local player = Sim.addPlayer(world, 206)
+	playToVillage(world, player)
+	local prompts = {}
+	local function walk(core)
+		for _, child in core.children do
+			if child.ClassName == "ProximityPrompt" then
+				table.insert(prompts, child)
+			end
+			walk(child)
+		end
+	end
+	walk(world.dataModel.services.Workspace)
+	check(#prompts == 4, `4 moutons attendus, {#prompts} trouvés`)
+	local prompt = prompts[1]
+	local body = prompt.Parent
+	local function bleats(): number
+		local n = 0
+		for _, child in body.children do
+			if child.ClassName == "BillboardGui" then
+				n += 1
+			end
+		end
+		return n
+	end
+	Sim.triggerPrompt(world, player, prompt)
+	check(
+		Sim.waitUntil(function()
+			return bleats() > 0
+		end, 3),
+		"le mouton ne bêle pas"
+	)
+	check(prompt.props.Enabled == false, "l'invite doit être désactivée pendant le temps de repos")
+	check(
+		Sim.waitUntil(function()
+			return prompt.props.Enabled ~= false and bleats() == 0
+		end, 15),
+		"le mouton ne redevient pas caressable"
+	)
+end)
+
+scenario("Réglages : changés dans le menu, sauvegardés et retrouvés au retour", {}, function()
+	local backend = Sim.newBackend()
+	local a = onlineServer(backend, "A")
+	local player = Sim.addPlayer(a, 207)
+	check(waitWorld(a) and waitButton(player, "SettingsButton"), "menu jamais visible")
+	Sim.click(a, player, "SettingsButton")
+	check(waitButton(player, "MusicMinus", 5), "la fenêtre des réglages ne s'ouvre pas")
+	for _ = 1, 3 do
+		Sim.click(a, player, "MusicMinus")
+		Sim.wait(0.05)
+	end
+	Sim.click(a, player, "Graphics_low")
+	check(screenHas(player, "50 %", 3), "la musique devrait afficher 50 % :\n" .. Sim.readScreen(player))
+	Sim.wait(3)
+	Sim.removePlayer(a, player)
+	check(
+		Sim.waitUntil(function()
+			local r = Sim.readStore(backend, STORE, key(207))
+			return r ~= nil and r.lock == nil
+		end, 20),
+		"profil non sauvegardé"
+	)
+	local saved = Sim.readStore(backend, STORE, key(207)).data.settings
+	check(math.abs(saved.music - 0.5) < 1e-6, `musique sauvegardée : {saved.music}`)
+	check(saved.graphics == "low", `graphismes sauvegardés : {saved.graphics}`)
+	local b = onlineServer(backend, "B")
+	local again = Sim.addPlayer(b, 207)
+	check(screenHas(again, "50 %"), "réglage non retrouvé au retour")
+end)
+
+scenario("Triche : réglages invalides ignorés", {}, function()
+	local backend = Sim.newBackend()
+	local world = onlineServer(backend, "A")
+	local player = Sim.addPlayer(world, 208)
+	check(screenHas(player, "Visites : 1"), "profil non chargé")
+	local payloads = {
+		{ "music", 5 },
+		{ "music", -1 },
+		{ "music", 0 / 0 },
+		{ "music", math.huge },
+		{ "music", "fort" },
+		{ "graphics", "ultra" },
+		{ "coins", 999999 },
+		{ "settings", {} },
+		{ "music" },
+		{ "music", 0.5, "en trop" },
+	}
+	for _, payload in payloads do
+		Sim.wait(0.5)
+		Sim.clientFire(world, player, "UpdateSetting", table.unpack(payload))
+	end
+	Sim.wait(2)
+	Sim.removePlayer(world, player)
+	check(
+		Sim.waitUntil(function()
+			local r = Sim.readStore(backend, STORE, key(208))
+			return r ~= nil and r.lock == nil
+		end, 20),
+		"profil non sauvegardé"
+	)
+	local data = Sim.readStore(backend, STORE, key(208)).data
+	check(
+		data.settings.music == 0.8 and data.settings.graphics == "auto",
+		"un réglage invalide a été accepté"
+	)
+	check(data.coins == 0, "les pièces ont été modifiées")
+	check(player.kickMessage == nil, "pas d'expulsion attendue")
+end)
+
+scenario("Textes : chaque clé existe en français ET en anglais", {}, function()
+	local world = Sim.newServer({ placeFile = placeFile, backend = Sim.newBackend(), studio = true })
+	local Strings = Sim.requireFromPlace(world, "ReplicatedStorage.Shared.Strings")
+	local fr, en = Strings._dictionaries.fr, Strings._dictionaries.en
+	for k in fr do
+		check(en[k] ~= nil, `clé sans anglais : {k}`)
+	end
+	for k in en do
+		check(fr[k] ~= nil, `clé sans français : {k}`)
+	end
 end)
 
 local failed = 0

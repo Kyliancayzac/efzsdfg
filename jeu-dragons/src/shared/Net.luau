@@ -20,11 +20,17 @@ type Definition = {
 	refillPerSecond: number?, -- messages/s en continu (ToServer)
 }
 
-export type RemoteName = "ProfileView" | "ClientReady"
+export type RemoteName = "ProfileView" | "ClientReady" | "RequestSpawn" | "UpdateSetting"
 
 local DEFINITIONS: { [RemoteName]: Definition } = {
+	-- serveur -> client : la partie visible du profil (après chargement ou sur demande)
 	ProfileView = { direction = "ToClient" },
+	-- client -> serveur : « mon interface est prête, envoie-moi mon profil »
 	ClientReady = { direction = "ToServer", capacity = 3, refillPerSecond = 0.2 },
+	-- client -> serveur : clic sur Jouer, faire apparaître mon personnage
+	RequestSpawn = { direction = "ToServer", capacity = 2, refillPerSecond = 0.25 },
+	-- client -> serveur : (clé, valeur) d'un réglage (musique, effets, graphismes)
+	UpdateSetting = { direction = "ToServer", capacity = 8, refillPerSecond = 4 },
 }
 
 export type Validator = (player: Player, ...any) -> boolean

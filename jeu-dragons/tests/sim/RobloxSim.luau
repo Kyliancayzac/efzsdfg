@@ -26,27 +26,132 @@ local Sim = {}
 ---------------------------------------------------------------------------------------------------
 -- Horloge virtuelle
 ---------------------------------------------------------------------------------------------------
-local SCALE = 0.01 -- 1 seconde de jeu = 10 ms réelles
+-- Temps « événementiel » : il n'avance que lorsque tous les fils d'exécution attendent.
+-- Un calcul lourd (construction de l'île) prend donc 0 s de jeu, comme sur un serveur rapide,
+-- et les tests de délais (sauvegardes, verrous, arrêt) ne dépendent pas de la vitesse de la machine.
 local BASE_TIME = 1_800_000_000
-local realStart = os.clock()
-local offset = 0
+local MIN_WAIT = 1 / 60 -- task.wait() sans argument = une image dans Roblox
+local clock = 0
+local heap = {} -- tas binaire de { time, seq, thread }
+local sequence = 0
+Sim.activity = 0 -- augmente à chaque reprise ou lancement de code
+
+local function before(a, b): boolean
+	return a.time < b.time or (a.time == b.time and a.seq < b.seq)
+end
+
+local function heapPush(item)
+	table.insert(heap, item)
+	local i = #heap
+	while i > 1 do
+		local parent = i // 2
+		if before(heap[i], heap[parent]) then
+			heap[i], heap[parent] = heap[parent], heap[i]
+			i = parent
+		else
+			break
+		end
+	end
+end
+
+local function heapPop()
+	local top = heap[1]
+	local last = table.remove(heap)
+	if #heap > 0 then
+		heap[1] = last
+		local i = 1
+		while true do
+			local l, r = i * 2, i * 2 + 1
+			local smallest = i
+			if heap[l] and before(heap[l], heap[smallest]) then
+				smallest = l
+			end
+			if heap[r] and before(heap[r], heap[smallest]) then
+				smallest = r
+			end
+			if smallest == i then
+				break
+			end
+			heap[i], heap[smallest] = heap[smallest], heap[i]
+			i = smallest
+		end
+	end
+	return top
+end
 
 local function now(): number
-	return (os.clock() - realStart) / SCALE + offset
+	return clock
 end
 
 function Sim.now(): number
-	return now()
+	return clock
 end
 
 -- Fait « sauter » le temps (ex. pour rendre un verrou périmé).
 function Sim.advance(seconds: number)
-	offset += seconds
+	clock += seconds
+end
+
+-- Laisse tourner tout ce qui est prêt, jusqu'à ce que plus rien ne bouge.
+local function settle()
+	local driver = coroutine.running()
+	local quiet = 0
+	while quiet < 2 do
+		local seen = Sim.activity
+		realTask.defer(function()
+			realTask.spawn(driver)
+		end)
+		coroutine.yield()
+		quiet = if Sim.activity == seen then quiet + 1 else 0
+	end
+end
+
+local driverStarted = false
+local function startDriver()
+	if driverStarted then
+		return
+	end
+	driverStarted = true
+	realTask.spawn(function()
+		local steps = 0
+		while true do
+			settle()
+			steps += 1
+			if steps % 2000 == 0 then
+				realTask.wait() -- laisse Lune terminer ses opérations asynchrones (fichiers, etc.)
+			end
+			local item = heapPop()
+			if item == nil then
+				realTask.wait(0.01)
+			else
+				clock = math.max(clock, item.time)
+				if coroutine.status(item.thread) == "suspended" then
+					Sim.activity += 1
+					realTask.spawn(item.thread)
+				end
+			end
+		end
+	end)
 end
 
 -- Attend un temps de JEU (virtuel).
 function Sim.wait(seconds: number)
-	realTask.wait(math.max(seconds, 0) * SCALE)
+	startDriver()
+	sequence += 1
+	Sim.activity += 1
+	heapPush({ time = clock + math.max(seconds or 0, MIN_WAIT), seq = sequence, thread = coroutine.running() })
+	coroutine.yield()
+end
+
+-- Lance fn(...) après un temps de jeu ; renvoie le fil (annulable avec task.cancel).
+function Sim.delay(seconds: number, fn, ...)
+	local args = table.pack(...)
+	local thread = coroutine.create(function()
+		Sim.wait(seconds)
+		fn(table.unpack(args, 1, args.n))
+	end)
+	realTask.spawn(thread)
+	return thread
 end
 
 -- Attend jusqu'à ce que predicate() soit vrai (temps de jeu max), renvoie true si atteint.
@@ -65,6 +170,8 @@ end
 -- Journal : erreurs, avertissements, sorties
 ---------------------------------------------------------------------------------------------------
 Sim.log = { errors = {}, warnings = {}, prints = {} }
+Sim.vms = {}
+Sim.worlds = {}
 
 function Sim.resetLog()
 	Sim.log = { errors = {}, warnings = {}, prints = {} }
@@ -75,6 +182,7 @@ local function recordError(where: string, err: any)
 end
 
 local function protectedCall(where: string, fn, ...)
+	Sim.activity += 1
 	local ok, err = xpcall(fn, function(e)
 		return tostring(e) .. "\n" .. debug.traceback()
 	end, ...)
@@ -334,6 +442,31 @@ Methods.Instance = {
 			Sim.wait(0.03)
 		end
 	end,
+	GetPropertyChangedSignal = function(core, vm, prop)
+		assert(findProperty(core.ClassName, prop), `GetPropertyChangedSignal : propriété inconnue {prop}`)
+		return signalView(getEvent(core, "Prop:" .. prop), vm)
+	end,
+	GetAttributeChangedSignal = function(core, vm, name)
+		return signalView(getEvent(core, "Attr:" .. name), vm)
+	end,
+	FindFirstChildWhichIsA = function(core, vm, className)
+		for _, c in core.children do
+			if isA(c.ClassName, className) then
+				return wrap(c, vm)
+			end
+		end
+		return nil
+	end,
+	FindFirstAncestorOfClass = function(core, vm, className)
+		local c = core.Parent
+		while c do
+			if c.ClassName == className then
+				return wrap(c, vm)
+			end
+			c = c.Parent
+		end
+		return nil
+	end,
 	IsA = function(core, _vm, className)
 		return isA(core.ClassName, className)
 	end,
@@ -345,7 +478,12 @@ Methods.Instance = {
 		return core.props["@" .. name]
 	end,
 	SetAttribute = function(core, _vm, name, value)
+		local changed = core.props["@" .. name] ~= value
 		core.props["@" .. name] = value
+		local event = core.events["Attr:" .. name]
+		if changed and event then
+			fireSignal(event, nil, false)
+		end
 	end,
 	GetFullName = function(core)
 		local parts = {}
@@ -370,6 +508,9 @@ Methods.DataModel = {
 		assert(service, `GetService : service non simulé "{name}"`)
 		return wrap(service, vm)
 	end,
+	IsLoaded = function()
+		return true
+	end,
 	BindToClose = function(_core, vm, fn)
 		assert(vm.side == "server", "BindToClose est réservé au serveur")
 		table.insert(vm.world.closeHandlers, fn)
@@ -388,7 +529,143 @@ Methods.Players = {
 	end,
 }
 
+Methods.Workspace = {
+	BulkMoveTo = function(_core, vm, parts, cframes)
+		for i, part in parts do
+			part.CFrame = cframes[i]
+		end
+		_ = vm
+	end,
+}
+
+Methods.ReplicatedFirst = {
+	RemoveDefaultLoadingScreen = function() end,
+}
+
+Methods.StarterGui = {
+	SetCoreGuiEnabled = function(_core, vm, coreGuiType, enabled)
+		assert(vm.side == "client", "SetCoreGuiEnabled : client uniquement")
+		assert(
+			typeof(coreGuiType) == "EnumItem" and type(enabled) == "boolean",
+			"SetCoreGuiEnabled : arguments invalides"
+		)
+	end,
+	SetCore = function() end,
+}
+
+Methods.TweenService = {
+	Create = function(_core, vm, instance, info, goals)
+		local target = viewToCore[instance]
+		assert(target, "TweenService:Create : le 1er argument doit être une Instance")
+		assert(type(info) == "table" and info.__tweenInfo, "TweenService:Create : TweenInfo attendu")
+		for prop in goals do
+			assert(
+				findProperty(target.ClassName, prop),
+				`TweenService:Create : {prop} n'est pas une propriété de {target.ClassName}`
+			)
+		end
+		local tween = newCore("Tween")
+		tween.tweenTarget = instance
+		tween.tweenInfo = info
+		tween.tweenGoals = goals
+		return wrap(tween, vm)
+	end,
+}
+
+Methods.Tween = {
+	Play = function(core, vm)
+		core.playing = true
+		Sim.delay(core.tweenInfo.Time, function()
+			if not core.playing then
+				return
+			end
+			protectedCall(`tween ({vm.label})`, function()
+				for prop, value in core.tweenGoals do
+					core.tweenTarget[prop] = value
+				end
+			end)
+			fireSignal(getEvent(core, "Completed"), nil, false, roblox.Enum.PlaybackState.Completed)
+		end)
+	end,
+	Cancel = function(core)
+		core.playing = false
+	end,
+	Pause = function(core)
+		core.playing = false
+	end,
+}
+
+Methods.Sound = {
+	Play = function(core)
+		core.props.Playing = true
+	end,
+	Stop = function(core)
+		core.props.Playing = false
+	end,
+	Pause = function(core)
+		core.props.Playing = false
+	end,
+}
+
+local function checkRegion(region, resolution)
+	assert(typeof(region) == "Region3", "Region3 attendu")
+	assert(resolution == 4, "résolution 4 attendue")
+	local size = region.Size
+	for _, axis in { "X", "Y", "Z" } do
+		assert(size[axis] % 4 == 0, `taille de région non multiple de 4 ({axis} = {size[axis]})`)
+	end
+	return size.X / 4, size.Y / 4, size.Z / 4
+end
+
+local materialNames = {} -- cache EnumItem -> nom (la vérification complète ne se fait qu'une fois)
+
+Methods.Terrain = {
+	WriteVoxels = function(_core, vm, region, resolution, materials, occupancy)
+		assert(vm.side == "server", "WriteVoxels côté serveur attendu")
+		local nx, ny, nz = checkRegion(region, resolution)
+		assert(#materials == nx and #occupancy == nx, `WriteVoxels : {#materials} colonnes X au lieu de {nx}`)
+		local stats = vm.world.terrain
+		for i = 1, nx do
+			assert(#materials[i] == ny and #occupancy[i] == ny, "WriteVoxels : mauvaise taille Y")
+			for j = 1, ny do
+				local mats, occ = materials[i][j], occupancy[i][j]
+				assert(#mats == nz and #occ == nz, "WriteVoxels : mauvaise taille Z")
+				for k = 1, nz do
+					local m, o = mats[k], occ[k]
+					local name = materialNames[m]
+					if name == nil then
+						if
+							typeof(m) ~= "EnumItem" or not string.find(tostring(m), "Enum.Material.", 1, true)
+						then
+							error(`WriteVoxels : matériau invalide {tostring(m)}`)
+						end
+						name = string.match(tostring(m), "Enum%.Material%.(%w+)")
+						materialNames[m] = name
+					end
+					if type(o) ~= "number" or o < 0 or o > 1 then
+						error("WriteVoxels : occupation invalide")
+					end
+					stats.voxels[name] = (stats.voxels[name] or 0) + 1
+				end
+			end
+		end
+		stats.writes += 1
+	end,
+	FillBlock = function(_core, vm, cframe, size, material)
+		assert(
+			typeof(cframe) == "CFrame" and typeof(size) == "Vector3" and typeof(material) == "EnumItem",
+			"FillBlock : arguments invalides"
+		)
+		vm.world.terrain.fills += 1
+	end,
+}
+
 Methods.Player = {
+	LoadCharacter = function(core, vm)
+		assert(vm.side == "server", "LoadCharacter est réservé au serveur")
+		Sim.wait(0.3)
+		Sim.loadCharacter(vm.world, core)
+	end,
 	Kick = function(core, vm, message)
 		assert(vm.side == "server", "Kick côté client non simulé")
 		core.kickMessage = tostring(message or "")
@@ -567,6 +844,19 @@ local EVENT_NAMES = {
 	AncestryChanged = true,
 	Changed = true,
 	Destroying = true,
+	CharacterAdded = true,
+	CharacterRemoving = true,
+	Died = true,
+	Triggered = true,
+	PromptShown = true,
+	Activated = true,
+	MouseEnter = true,
+	MouseLeave = true,
+	RenderStepped = true,
+	Heartbeat = true,
+	Stepped = true,
+	Completed = true,
+	Loaded = true,
 }
 
 local ViewMeta = {}
@@ -579,6 +869,9 @@ ViewMeta.__index = function(view, key)
 	elseif key == "Parent" then
 		return core.Parent and wrap(core.Parent, vm)
 	end
+	if core.ClassName == "Workspace" and key == "CurrentCamera" then
+		return wrap(vm.camera, vm)
+	end
 	local method = findMethod(core.ClassName, key)
 	if method then
 		return function(self, ...)
@@ -588,6 +881,9 @@ ViewMeta.__index = function(view, key)
 	end
 	if EVENT_NAMES[key] then
 		return signalView(getEvent(core, key), vm)
+	end
+	if key == "Position" and core.props.CFrame ~= nil and findProperty(core.ClassName, "Position") then
+		return core.props.CFrame.Position -- comme Roblox : Position découle du CFrame
 	end
 	local stored = core.props[key]
 	if stored ~= nil then
@@ -638,7 +934,19 @@ ViewMeta.__newindex = function(view, key, value)
 	then
 		error(`Unable to assign property {key}. {prop.Datatype} expected, got {actualType}`, 2)
 	end
-	core.props[key] = if viewToCore[value] then viewToCore[value] else value
+	if key == "Position" and findProperty(core.ClassName, "CFrame") then
+		local old = core.props.CFrame or roblox.CFrame.new()
+		key, value = "CFrame", old - old.Position + value
+	end
+	local stored = if viewToCore[value] then viewToCore[value] else value
+	local changed = core.props[key] ~= stored
+	core.props[key] = stored
+	if changed then
+		local event = core.events["Prop:" .. key]
+		if event then
+			fireSignal(event, nil, false)
+		end
+	end
 end
 
 ViewMeta.__tostring = function(view)
@@ -700,6 +1008,9 @@ local function makeEnv(vm, scriptCore)
 		wait = function(t)
 			t = t or 0
 			Sim.wait(t)
+			if vm.dead then
+				coroutine.yield() -- machine arrêtée : ce fil ne reprend jamais
+			end
 			return t
 		end,
 		spawn = function(fn, ...)
@@ -712,9 +1023,13 @@ local function makeEnv(vm, scriptCore)
 			return realTask.defer(protectedCall, `task.defer ({vm.label})`, fn, ...)
 		end,
 		delay = function(t, fn, ...)
-			return realTask.delay((t or 0) * SCALE, protectedCall, `task.delay ({vm.label})`, fn, ...)
+			return Sim.delay(t or 0, protectedCall, `task.delay ({vm.label})`, fn, ...)
 		end,
-		cancel = realTask.cancel,
+		cancel = function(thread)
+			if coroutine.status(thread) == "suspended" then
+				coroutine.close(thread)
+			end
+		end,
 	}
 	local fakeOs = table.clone(os)
 	fakeOs.clock = now
@@ -740,7 +1055,39 @@ local function makeEnv(vm, scriptCore)
 			return view
 		end,
 	}
-	for _, name in { "Enum", "UDim", "UDim2", "Vector2", "Vector3", "Color3", "CFrame", "NumberRange" } do
+	env.TweenInfo = {
+		new = function(time, style, direction, repeatCount, reverses, delayTime)
+			return {
+				__tweenInfo = true,
+				Time = time or 1,
+				EasingStyle = style,
+				EasingDirection = direction,
+				RepeatCount = repeatCount or 0,
+				Reverses = reverses or false,
+				DelayTime = delayTime or 0,
+			}
+		end,
+	}
+	for _, name in
+		{
+			"Enum",
+			"UDim",
+			"UDim2",
+			"Vector2",
+			"Vector3",
+			"Color3",
+			"CFrame",
+			"NumberRange",
+			"NumberSequence",
+			"NumberSequenceKeypoint",
+			"ColorSequence",
+			"ColorSequenceKeypoint",
+			"Region3",
+			"Font",
+			"BrickColor",
+			"Rect",
+		}
+	do
 		env[name] = roblox[name]
 	end
 	return env
@@ -749,6 +1096,14 @@ end
 local function newVm(world, side, label)
 	local vm = { world = world, side = side, label = label, views = {}, cache = {}, loading = {} }
 	vm.runService = wrap(newCore("RunService"), vm)
+	vm.runServiceCore = viewToCore[vm.runService]
+	local camera = newCore("Camera", "Camera")
+	camera.props.CFrame = roblox.CFrame.new(0, 50, 0)
+	camera.props.FieldOfView = 70
+	camera.props.CameraType = roblox.Enum.CameraType.Custom
+	camera.props.ViewportSize = roblox.Vector2.new(1280, 720)
+	vm.camera = camera
+	table.insert(Sim.vms, vm)
 	function vm.require(core)
 		if vm.cache[core] ~= nil then
 			return vm.cache[core]
@@ -806,8 +1161,15 @@ function Sim.newBackend()
 end
 
 -- options : { placeFile, backend, studio = bool, jobId = string }
+local placeCache = {}
+
 function Sim.newServer(options)
-	local place = roblox.deserializePlace(options.placeFile)
+	-- deserializePlace est asynchrone dans Lune : on ne le fait qu'une fois par fichier
+	local place = placeCache[options.placeFile]
+	if place == nil then
+		place = roblox.deserializePlace(options.placeFile)
+		placeCache[options.placeFile] = place
+	end
 	local dataModel = newCore("DataModel", "Game")
 	dataModel.services = {}
 	dataModel.props.JobId = options.jobId or ""
@@ -819,6 +1181,7 @@ function Sim.newServer(options)
 			"Workspace",
 			"Lighting",
 			"ServerStorage",
+			"ReplicatedFirst",
 		}
 	do
 		local source = place:FindFirstChildOfClass(serviceName)
@@ -826,11 +1189,36 @@ function Sim.newServer(options)
 		setParent(core, dataModel)
 		dataModel.services[serviceName] = core
 	end
-	for _, serviceName in { "Players", "DataStoreService", "HttpService" } do
+	for _, serviceName in
+		{
+			"Players",
+			"DataStoreService",
+			"HttpService",
+			"SoundService",
+			"StarterGui",
+			"LocalizationService",
+			"UserInputService",
+			"ProximityPromptService",
+			"TweenService",
+		}
+	do
 		local core = newCore(serviceName)
 		setParent(core, dataModel)
 		dataModel.services[serviceName] = core
 	end
+	local services = dataModel.services
+	services.LocalizationService.props.RobloxLocaleId = options.locale or "fr-fr"
+	services.UserInputService.props.TouchEnabled = options.mobile == true
+	services.UserInputService.props.KeyboardEnabled = options.mobile ~= true
+	services.UserInputService.props.MouseEnabled = options.mobile ~= true
+	services.UserInputService.props.GamepadEnabled = false
+	local workspaceCore = services.Workspace
+	local terrain = findChild(workspaceCore, "Terrain")
+	if terrain == nil then
+		terrain = newCore("Terrain", "Terrain")
+		setParent(terrain, workspaceCore)
+	end
+	workspaceCore.props.Terrain = terrain
 
 	local world = {
 		dataModel = dataModel,
@@ -839,8 +1227,11 @@ function Sim.newServer(options)
 		clients = {},
 		closeHandlers = {},
 		sent = {},
+		terrain = { voxels = {}, writes = 0, fills = 0 },
 	}
 	world.serverVm = newVm(world, "server", "serveur")
+	table.insert(Sim.worlds, world)
+	Sim.startTicker()
 	return world
 end
 
@@ -873,6 +1264,11 @@ function Sim.addPlayer(world, userId: number, name: string?)
 		return vm == world.serverVm
 	end, false, player)
 
+	for _, core in world.dataModel.services.ReplicatedFirst.children do
+		if core.ClassName == "LocalScript" then
+			clientVm.runScript(core)
+		end
+	end
 	local starterScripts = findChild(world.dataModel.services.StarterPlayer, "StarterPlayerScripts")
 	if starterScripts then
 		for _, core in starterScripts.children do
@@ -965,6 +1361,160 @@ end
 function Sim.writeStore(backend, storeName: string, key: string, value)
 	backend.stores[storeName] = backend.stores[storeName] or {}
 	backend.stores[storeName][key] = value
+end
+
+-- Images par seconde virtuelles : RenderStepped / Heartbeat / Stepped pour chaque machine qui écoute.
+local tickerStarted = false
+function Sim.startTicker()
+	if tickerStarted then
+		return
+	end
+	tickerStarted = true
+	realTask.spawn(function()
+		local last = now()
+		while true do
+			Sim.wait(0.2) -- 5 images/s virtuelles : suffisant pour la logique, léger pour la machine
+			local t = now()
+			local dt = t - last
+			last = t
+			for i = #Sim.vms, 1, -1 do
+				local vm = Sim.vms[i]
+				if vm.dead then
+					table.remove(Sim.vms, i)
+				else
+					for _, name in { "RenderStepped", "Heartbeat", "Stepped" } do
+						local event = vm.runServiceCore.events[name]
+						if event and #event.connections > 0 then
+							fireSignal(event, nil, false, dt)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+-- Arrête toutes les machines de tous les mondes (fin d'un scénario).
+function Sim.killAll()
+	for _, world in Sim.worlds do
+		world.serverVm.dead = true
+		for _, vm in world.clients do
+			vm.dead = true
+		end
+	end
+	table.clear(Sim.worlds)
+end
+
+local function findDescendant(root, predicate)
+	for _, child in root.children do
+		if predicate(child) then
+			return child
+		end
+		local found = findDescendant(child, predicate)
+		if found then
+			return found
+		end
+	end
+	return nil
+end
+Sim.findDescendant = findDescendant
+
+local function findSpawnCFrame(world)
+	local spawn = findDescendant(world.dataModel.services.Workspace, function(c)
+		return c.ClassName == "SpawnLocation"
+	end)
+	return if spawn and spawn.props.CFrame then spawn.props.CFrame else roblox.CFrame.new(0, 50, 0)
+end
+
+-- Crée le personnage d'un joueur (ce que fait Player:LoadCharacter).
+function Sim.loadCharacter(world, player)
+	local old = player.props.Character
+	if old then
+		setParent(old, nil)
+	end
+	local character = newCore("Model", player.Name)
+	local humanoid = newCore("Humanoid", "Humanoid")
+	humanoid.props.WalkSpeed = 16
+	humanoid.props.JumpHeight = 7.2
+	humanoid.props.Health = 100
+	local root = newCore("Part", "HumanoidRootPart")
+	root.props.CFrame = findSpawnCFrame(world) * roblox.CFrame.new(0, 3, 0)
+	local head = newCore("Part", "Head")
+	setParent(humanoid, character)
+	setParent(root, character)
+	setParent(head, character)
+	character.props.PrimaryPart = root
+	setParent(character, world.dataModel.services.Workspace)
+	player.props.Character = character
+	world.characterLoads = (world.characterLoads or 0) + 1
+	local clientVm = world.clients[player]
+	fireSignal(getEvent(player, "CharacterAdded"), function(vm)
+		return vm == world.serverVm or vm == clientVm
+	end, false, character)
+	return character
+end
+
+-- Tue le personnage (Humanoid.Died côté serveur et client).
+function Sim.killCharacter(player)
+	local character = player.props.Character
+	assert(character, "pas de personnage")
+	local humanoid = findChild(character, "Humanoid")
+	humanoid.props.Health = 0
+	fireSignal(getEvent(humanoid, "Died"), nil, false)
+end
+
+-- Un élément d'interface est-il visible pour le joueur ?
+function Sim.isVisible(core): boolean
+	local c = core
+	while c and c.ClassName ~= "PlayerGui" do
+		if c.props.Visible == false or c.props.Enabled == false then
+			return false
+		end
+		if c.ClassName == "CanvasGroup" and (c.props.GroupTransparency or 0) > 0.5 then
+			return false
+		end
+		c = c.Parent
+	end
+	return c ~= nil
+end
+
+function Sim.findGui(player, name: string)
+	return findDescendant(findChild(player, "PlayerGui"), function(c)
+		return c.Name == name
+	end)
+end
+
+-- Clique sur un bouton (par son nom) dans l'écran du joueur. Échoue si le bouton est invisible.
+function Sim.click(world, player, buttonName: string)
+	local button = findDescendant(findChild(player, "PlayerGui"), function(c)
+		return c.Name == buttonName and (c.ClassName == "TextButton" or c.ClassName == "ImageButton")
+	end)
+	assert(button, `bouton introuvable : {buttonName}`)
+	assert(Sim.isVisible(button), `bouton invisible : {buttonName}`)
+	local clientVm = world.clients[player]
+	fireSignal(getEvent(button, "Activated"), function(vm)
+		return vm == clientVm
+	end, false)
+end
+
+-- Déclenche un ProximityPrompt comme si le joueur appuyait sur la touche.
+function Sim.triggerPrompt(world, player, prompt)
+	fireSignal(getEvent(prompt, "Triggered"), function(vm)
+		return vm == world.serverVm
+	end, false, player)
+end
+
+-- Charge un ModuleScript du fichier (ex. "ReplicatedStorage.Shared.World.Heightmap") côté serveur,
+-- sans démarrer le jeu : pour tester des modules isolément.
+function Sim.requireFromPlace(world, path: string)
+	local parts = string.split(path, ".")
+	local core = world.dataModel.services[parts[1]]
+	assert(core, `service introuvable : {parts[1]}`)
+	for i = 2, #parts do
+		core = findChild(core, parts[i])
+		assert(core, `introuvable : {path}`)
+	end
+	return world.serverVm.require(core)
 end
 
 return Sim

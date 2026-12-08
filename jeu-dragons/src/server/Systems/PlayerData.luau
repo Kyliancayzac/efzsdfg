@@ -95,6 +95,11 @@ local function buildView(profile: PlayerProfile): Types.ProfileView
 		visits = profile.stats.visits,
 		playTimeMinutes = math.floor(profile.stats.playTime / 60),
 		dataMode = mode,
+		settings = {
+			music = profile.settings.music,
+			sfx = profile.settings.sfx,
+			graphics = profile.settings.graphics :: Types.GraphicsSetting,
+		},
 	}
 end
 

@@ -2,69 +2,270 @@
   <Item class="Lighting" referent="0">
     <Properties>
       <string name="Name">Lighting</string>
-      <float name="Brightness">2.5</float>
-      <float name="ClockTime">17.6</float>
+      <Color3 name="Ambient">
+        <R>0.16</R>
+        <G>0.15</G>
+        <B>0.18</B>
+      </Color3>
+      <float name="Brightness">2.6</float>
+      <float name="ClockTime">17.75</float>
       <float name="EnvironmentDiffuseScale">1</float>
       <float name="EnvironmentSpecularScale">1</float>
+      <float name="ExposureCompensation">0.15</float>
+      <float name="GeographicLatitude">48</float>
       <bool name="GlobalShadows">true</bool>
+      <Color3 name="OutdoorAmbient">
+        <R>0.52</R>
+        <G>0.45</G>
+        <B>0.42</B>
+      </Color3>
       <token name="Technology">4</token>
     </Properties>
     <Item class="Atmosphere" referent="1">
       <Properties>
         <string name="Name">Atmosphere</string>
         <Color3 name="Color">
-          <R>0.78</R>
-          <G>0.66</G>
+          <R>0.8</R>
+          <G>0.67</G>
           <B>0.58</B>
         </Color3>
         <Color3 name="Decay">
-          <R>0.42</R>
+          <R>0.44</R>
           <G>0.36</G>
-          <B>0.45</B>
+          <B>0.46</B>
         </Color3>
-        <float name="Density">0.32</float>
-        <float name="Glare">0.6</float>
-        <float name="Haze">1.6</float>
-        <float name="Offset">0.12</float>
+        <float name="Density">0.34</float>
+        <float name="Glare">1.1</float>
+        <float name="Haze">1.8</float>
+        <float name="Offset">0.1</float>
       </Properties>
     </Item>
     <Item class="BloomEffect" referent="2">
       <Properties>
         <string name="Name">Bloom</string>
-        <float name="Intensity">0.6</float>
-        <float name="Size">28</float>
-        <float name="Threshold">1.6</float>
+        <float name="Intensity">0.7</float>
+        <float name="Size">26</float>
+        <float name="Threshold">1.4</float>
       </Properties>
     </Item>
     <Item class="ColorCorrectionEffect" referent="3">
       <Properties>
         <string name="Name">ColorCorrection</string>
-        <float name="Contrast">0.06</float>
-        <float name="Saturation">0.08</float>
+        <float name="Brightness">0.01</float>
+        <float name="Contrast">0.08</float>
+        <float name="Saturation">0.12</float>
         <Color3 name="TintColor">
           <R>1</R>
-          <G>0.96</G>
-          <B>0.92</B>
+          <G>0.95</G>
+          <B>0.9</B>
         </Color3>
       </Properties>
     </Item>
-    <Item class="SunRaysEffect" referent="4">
+    <Item class="DepthOfFieldEffect" referent="4">
+      <Properties>
+        <string name="Name">DepthOfField</string>
+        <float name="FarIntensity">0.12</float>
+        <float name="FocusDistance">80</float>
+        <float name="InFocusRadius">140</float>
+        <float name="NearIntensity">0</float>
+      </Properties>
+    </Item>
+    <Item class="Sky" referent="5">
+      <Properties>
+        <string name="Name">Sky</string>
+        <bool name="CelestialBodiesShown">true</bool>
+        <float name="MoonAngularSize">9</float>
+        <int name="StarCount">3000</int>
+        <float name="SunAngularSize">14</float>
+      </Properties>
+    </Item>
+    <Item class="SunRaysEffect" referent="6">
       <Properties>
         <string name="Name">SunRays</string>
-        <float name="Intensity">0.06</float>
-        <float name="Spread">0.6</float>
+        <float name="Intensity">0.08</float>
+        <float name="Spread">0.75</float>
       </Properties>
     </Item>
   </Item>
-  <Item class="ReplicatedStorage" referent="5">
+  <Item class="Players" referent="7">
+    <Properties>
+      <string name="Name">Players</string>
+      <bool name="CharacterAutoLoads">false</bool>
+    </Properties>
+  </Item>
+  <Item class="ReplicatedFirst" referent="8">
+    <Properties>
+      <string name="Name">ReplicatedFirst</string>
+    </Properties>
+    <Item class="LocalScript" referent="9">
+      <Properties>
+        <string name="Name">Loading</string>
+        <string name="Source"><![CDATA[--!strict
+-- Écran de chargement (ReplicatedFirst : il s'affiche avant tout le reste).
+-- Seule exception à la règle « un seul LocalScript » : il doit tourner avant le chargement du jeu.
+-- Il disparaît quand le monde est construit ET que le menu est prêt (attribut MenuReady).
+
+local LocalizationService = game:GetService("LocalizationService")
+local Players = game:GetService("Players")
+local ReplicatedFirst = game:GetService("ReplicatedFirst")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local MIN_SECONDS = 2.5
+local TIP_SECONDS = 4.5
+
+local TIPS_FR = {
+	"Astuce : un dragon nourri régulièrement te fera confiance plus vite.",
+	"Astuce : en piqué, ton dragon prend de la vitesse… sans fatiguer.",
+	"Astuce : les moutons de Halvik adorent les caresses.",
+	"Astuce : le brasero de la place marque le centre du village.",
+	"Astuce : on raconte qu'un sanctuaire caché brille quelque part au-delà de la brume…",
+}
+local TIPS_EN = {
+	"Tip: a well-fed dragon learns to trust you faster.",
+	"Tip: diving makes your dragon faster… without tiring it.",
+	"Tip: the sheep of Halvik love a good pat.",
+	"Tip: the brazier on the square marks the heart of the village.",
+	"Tip: they say a hidden sanctuary glows somewhere beyond the mist…",
+}
+
+ReplicatedFirst:RemoveDefaultLoadingScreen()
+
+local player = Players.LocalPlayer
+local started = os.clock()
+local french = false
+pcall(function()
+	french = string.sub(string.lower(LocalizationService.RobloxLocaleId), 1, 2) == "fr"
+end)
+local tips = if french then TIPS_FR else TIPS_EN
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "LoadingScreen"
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 100
+gui.ResetOnSpawn = false
+
+local background = Instance.new("Frame")
+background.Name = "Background"
+background.BorderSizePixel = 0
+background.Size = UDim2.fromScale(1, 1)
+background.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+background.Parent = gui
+local gradient = Instance.new("UIGradient")
+gradient.Rotation = 90
+gradient.Color = ColorSequence.new(Color3.fromRGB(16, 20, 34), Color3.fromRGB(58, 34, 30))
+gradient.Parent = background
+
+local function text(
+	name: string,
+	value: string,
+	font: Enum.Font,
+	size: number,
+	y: number,
+	color: Color3
+): TextLabel
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.BackgroundTransparency = 1
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Position = UDim2.fromScale(0.5, y)
+	label.Size = UDim2.new(0.9, 0, 0, size + 10)
+	label.Font = font
+	label.Text = value
+	label.TextSize = size
+	label.TextWrapped = true
+	label.TextColor3 = color
+	label.Parent = background
+	return label
+end
+
+local title = text("Title", "SKYFJORD", Enum.Font.GrenzeGotisch, 96, 0.38, Color3.fromRGB(240, 200, 120))
+local status = text(
+	"Status",
+	if french then "Le village de Halvik se réveille…" else "The village of Halvik is waking up…",
+	Enum.Font.Fondamento,
+	26,
+	0.5,
+	Color3.fromRGB(222, 210, 190)
+)
+local tip = text("Tip", tips[1], Enum.Font.Fondamento, 22, 0.86, Color3.fromRGB(190, 178, 160))
+
+-- losange doré qui tourne
+local spinner = Instance.new("Frame")
+spinner.Name = "Spinner"
+spinner.AnchorPoint = Vector2.new(0.5, 0.5)
+spinner.Position = UDim2.fromScale(0.5, 0.62)
+spinner.Size = UDim2.fromOffset(28, 28)
+spinner.BackgroundTransparency = 1
+spinner.Rotation = 45
+spinner.Parent = background
+local spinnerStroke = Instance.new("UIStroke")
+spinnerStroke.Color = Color3.fromRGB(232, 186, 98)
+spinnerStroke.Thickness = 2
+spinnerStroke.Parent = spinner
+
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = gui
+local function rescale()
+	local viewport = workspace.CurrentCamera.ViewportSize
+	uiScale.Scale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 760), 0.62, 1.35)
+end
+rescale()
+
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local spin = RunService.RenderStepped:Connect(function(dt: number)
+	spinner.Rotation = (spinner.Rotation + dt * 120) % 360
+end)
+
+local tipIndex = 1
+local tipThread = task.spawn(function()
+	while true do
+		task.wait(TIP_SECONDS)
+		tipIndex = tipIndex % #tips + 1
+		tip.Text = tips[tipIndex]
+	end
+end)
+
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+while workspace:GetAttribute("WorldReady") ~= true do
+	task.wait(0.2)
+end
+-- le menu prévient quand il est prêt ; sécurité : on n'attend jamais plus de 20 s de plus
+local menuDeadline = os.clock() + 20
+while player:GetAttribute("MenuReady") ~= true and os.clock() < menuDeadline do
+	task.wait(0.2)
+end
+local remaining = MIN_SECONDS - (os.clock() - started)
+if remaining > 0 then
+	task.wait(remaining)
+end
+
+task.cancel(tipThread)
+local fade = TweenInfo.new(0.9, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+TweenService:Create(background, fade, { BackgroundTransparency = 1 }):Play()
+for _, label in { title, status, tip } do
+	TweenService:Create(label, fade, { TextTransparency = 1 }):Play()
+end
+TweenService:Create(spinnerStroke, fade, { Transparency = 1 }):Play()
+task.wait(1)
+spin:Disconnect()
+gui:Destroy()
+]]></string>
+      </Properties>
+    </Item>
+  </Item>
+  <Item class="ReplicatedStorage" referent="10">
     <Properties>
       <string name="Name">ReplicatedStorage</string>
     </Properties>
-    <Item class="Folder" referent="6">
+    <Item class="Folder" referent="11">
       <Properties>
         <string name="Name">Shared</string>
       </Properties>
-      <Item class="ModuleScript" referent="7">
+      <Item class="ModuleScript" referent="12">
         <Properties>
           <string name="Name">Config</string>
           <string name="Source"><![CDATA[--!strict
@@ -75,16 +276,41 @@ return table.freeze({
 	GAME_NAME = "Skyfjord",
 	VILLAGE_NAME = "Halvik",
 	SANCTUARY_NAME = "Le Sanctuaire Caché",
-	BUILD_PHASE = 0,
+	BUILD_PHASE = 1,
+
+	-- Sons : identifiants d'assets Roblox (« rbxassetid://123 »). Vides = silence.
+	-- Le propriétaire choisira des musiques dans la Boîte à outils de Studio (Creator Store).
+	AUDIO = table.freeze({
+		MENU_MUSIC = "",
+		VILLAGE_MUSIC = "",
+		WIND_AMBIENCE = "",
+	}),
+
+	-- Trajet du dragon et de la caméra dans le menu (boucle au-dessus de Halvik)
+	MENU_PATH = table.freeze({
+		Vector3.new(0, 120, 620),
+		Vector3.new(270, 100, 430),
+		Vector3.new(540, 140, 90),
+		Vector3.new(400, 195, -300),
+		Vector3.new(60, 235, -500),
+		Vector3.new(-330, 175, -430),
+		Vector3.new(-570, 120, -60),
+		Vector3.new(-380, 95, 170),
+		Vector3.new(-170, 110, 40),
+		Vector3.new(30, 100, -10),
+		Vector3.new(120, 85, 160),
+		Vector3.new(120, 60, 360),
+	}),
+	MENU_DRAGON_SPEED = 70,
 })
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="8">
+      <Item class="Folder" referent="13">
         <Properties>
           <string name="Name">Data</string>
         </Properties>
-        <Item class="ModuleScript" referent="9">
+        <Item class="ModuleScript" referent="14">
           <Properties>
             <string name="Name">ProfileSchema</string>
             <string name="Source"><![CDATA[--!strict
@@ -226,7 +452,7 @@ return ProfileSchema
           </Properties>
         </Item>
       </Item>
-      <Item class="ModuleScript" referent="10">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">Net</string>
           <string name="Source"><![CDATA[--!strict
@@ -251,11 +477,17 @@ type Definition = {
 	refillPerSecond: number?, -- messages/s en continu (ToServer)
 }
 
-export type RemoteName = "ProfileView" | "ClientReady"
+export type RemoteName = "ProfileView" | "ClientReady" | "RequestSpawn" | "UpdateSetting"
 
 local DEFINITIONS: { [RemoteName]: Definition } = {
+	-- serveur -> client : la partie visible du profil (après chargement ou sur demande)
 	ProfileView = { direction = "ToClient" },
+	-- client -> serveur : « mon interface est prête, envoie-moi mon profil »
 	ClientReady = { direction = "ToServer", capacity = 3, refillPerSecond = 0.2 },
+	-- client -> serveur : clic sur Jouer, faire apparaître mon personnage
+	RequestSpawn = { direction = "ToServer", capacity = 2, refillPerSecond = 0.25 },
+	-- client -> serveur : (clé, valeur) d'un réglage (musique, effets, graphismes)
+	UpdateSetting = { direction = "ToServer", capacity = 8, refillPerSecond = 4 },
 }
 
 export type Validator = (player: Player, ...any) -> boolean
@@ -364,7 +596,142 @@ return Net
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="11">
+      <Item class="ModuleScript" referent="16">
+        <Properties>
+          <string name="Name">Settings</string>
+          <string name="Source"><![CDATA[--!strict
+-- Réglages modifiables par le joueur : liste fermée + validation (utilisée par le serveur).
+
+local Guard = require(script.Parent.Util.Guard)
+
+local Settings = {}
+
+Settings.GRAPHICS_OPTIONS = { "auto", "low", "medium", "high" }
+
+-- Renvoie true si (clé, valeur) est un réglage valide.
+function Settings.isValid(key: any, value: any): boolean
+	if key == "music" or key == "sfx" then
+		return Guard.isNumberInRange(value, 0, 1)
+	elseif key == "graphics" then
+		return Guard.isOneOf(value, Settings.GRAPHICS_OPTIONS)
+	end
+	return false
+end
+
+-- Arrondit les volumes au pas de 5 %.
+function Settings.normalize(key: string, value: any): any
+	if key == "music" or key == "sfx" then
+		return math.floor(value * 20 + 0.5) / 20
+	end
+	return value
+end
+
+return Settings
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="17">
+        <Properties>
+          <string name="Name">Strings</string>
+          <string name="Source"><![CDATA[--!strict
+-- Textes du jeu en français et en anglais. La langue suit celle du compte Roblox du joueur
+-- (français si elle commence par « fr », sinon anglais).
+
+local LocalizationService = game:GetService("LocalizationService")
+
+type Dictionary = { [string]: string }
+
+local FR: Dictionary = {
+	["menu.subtitle"] = "Les dragonniers de Halvik",
+	["menu.play"] = "JOUER",
+	["menu.dragons"] = "DRAGONS",
+	["menu.shop"] = "BOUTIQUE",
+	["menu.settings"] = "PARAMÈTRES",
+	["menu.version"] = "Version de développement · Phase 1",
+	["toast.dragons"] = "Tes dragons arrivent bientôt ! (Phase 3)",
+	["toast.shop"] = "La boutique ouvrira plus tard. (Phase 7)",
+	["toast.spawnFailed"] = "Le village n'a pas répondu. Réessaie !",
+	["toast.worldLoading"] = "L'île est encore en construction…",
+	["settings.title"] = "Paramètres",
+	["settings.music"] = "Musique",
+	["settings.sfx"] = "Effets sonores",
+	["settings.graphics"] = "Graphismes",
+	["settings.auto"] = "Auto",
+	["settings.low"] = "Bas",
+	["settings.medium"] = "Moyen",
+	["settings.high"] = "Élevé",
+	["settings.close"] = "Fermer",
+	["settings.saveDataStore"] = "Sauvegarde : activée ✔",
+	["settings.saveMemory"] = "Sauvegarde : désactivée dans Studio (jeu non publié)",
+	["settings.visits"] = "Visites : %d · Temps de jeu : %d min",
+	["intro.title"] = "HALVIK",
+	["intro.subtitle"] = "Le village des dragonniers",
+	["hud.settings"] = "Réglages",
+	["hud.hint"] = "Explore Halvik, salue les moutons… Le vol à dos de dragon arrive bientôt !",
+	["prompt.sheep.action"] = "Caresser",
+	["prompt.sheep.object"] = "Mouton",
+}
+
+local EN: Dictionary = {
+	["menu.subtitle"] = "The Dragon Riders of Halvik",
+	["menu.play"] = "PLAY",
+	["menu.dragons"] = "DRAGONS",
+	["menu.shop"] = "SHOP",
+	["menu.settings"] = "SETTINGS",
+	["menu.version"] = "Development build · Phase 1",
+	["toast.dragons"] = "Your dragons are coming soon! (Phase 3)",
+	["toast.shop"] = "The shop will open later. (Phase 7)",
+	["toast.spawnFailed"] = "The village did not answer. Try again!",
+	["toast.worldLoading"] = "The island is still being built…",
+	["settings.title"] = "Settings",
+	["settings.music"] = "Music",
+	["settings.sfx"] = "Sound effects",
+	["settings.graphics"] = "Graphics",
+	["settings.auto"] = "Auto",
+	["settings.low"] = "Low",
+	["settings.medium"] = "Medium",
+	["settings.high"] = "High",
+	["settings.close"] = "Close",
+	["settings.saveDataStore"] = "Saving: enabled ✔",
+	["settings.saveMemory"] = "Saving: disabled in Studio (game not published)",
+	["settings.visits"] = "Visits: %d · Play time: %d min",
+	["intro.title"] = "HALVIK",
+	["intro.subtitle"] = "Village of the dragon riders",
+	["hud.settings"] = "Settings",
+	["hud.hint"] = "Explore Halvik, say hi to the sheep… Dragon flight is coming soon!",
+	["prompt.sheep.action"] = "Pet",
+	["prompt.sheep.object"] = "Sheep",
+}
+
+local Strings = {}
+
+local function isFrench(): boolean
+	local ok, locale = pcall(function()
+		return LocalizationService.RobloxLocaleId
+	end)
+	return ok and type(locale) == "string" and string.sub(string.lower(locale), 1, 2) == "fr"
+end
+
+function Strings.get(key: string, ...: any): string
+	local dictionary = if isFrench() then FR else EN
+	local text = dictionary[key] or EN[key]
+	if text == nil then
+		return key
+	end
+	if select("#", ...) > 0 then
+		return string.format(text, ...)
+	end
+	return text
+end
+
+-- Pour les tests : vérifier que les deux langues ont les mêmes clés.
+Strings._dictionaries = { fr = FR, en = EN }
+
+return Strings
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">Types</string>
           <string name="Source"><![CDATA[--!strict
@@ -378,23 +745,32 @@ export type DragonRecord = ProfileSchema.DragonRecord
 export type DataMode = "DataStore" | "Memory"
 
 -- Ce que le client a le droit de voir de son profil (jamais le profil brut).
+export type GraphicsSetting = "auto" | "low" | "medium" | "high"
+
+export type SettingsView = {
+	music: number,
+	sfx: number,
+	graphics: GraphicsSetting,
+}
+
 export type ProfileView = {
 	version: number,
 	coins: number,
 	visits: number,
 	playTimeMinutes: number,
 	dataMode: DataMode,
+	settings: SettingsView,
 }
 
 return {}
 ]]></string>
         </Properties>
       </Item>
-      <Item class="Folder" referent="12">
+      <Item class="Folder" referent="19">
         <Properties>
           <string name="Name">Util</string>
         </Properties>
-        <Item class="ModuleScript" referent="13">
+        <Item class="ModuleScript" referent="20">
           <Properties>
             <string name="Name">Guard</string>
             <string name="Source"><![CDATA[--!strict
@@ -434,7 +810,7 @@ return Guard
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="14">
+        <Item class="ModuleScript" referent="21">
           <Properties>
             <string name="Name">RateLimiter</string>
             <string name="Source"><![CDATA[--!strict
@@ -483,7 +859,7 @@ return RateLimiter
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="15">
+        <Item class="ModuleScript" referent="22">
           <Properties>
             <string name="Name">Signal</string>
             <string name="Source"><![CDATA[--!strict
@@ -556,14 +932,507 @@ return Signal
 ]]></string>
           </Properties>
         </Item>
+        <Item class="ModuleScript" referent="23">
+          <Properties>
+            <string name="Name">Spline</string>
+            <string name="Source"><![CDATA[--!strict
+-- Courbe fermée passant par des points (Catmull-Rom centripète), parcourue à vitesse constante.
+-- Sert à la caméra du menu : le dragon suit cette boucle au-dessus de l'île.
+
+export type Spline = {
+	length: number,
+	-- position et direction (unitaire) à une distance donnée le long de la boucle
+	sample: (distance: number) -> (Vector3, Vector3),
+}
+
+local SAMPLES_PER_SEGMENT = 40
+
+local Spline = {}
+
+local function catmullRom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number): Vector3
+	local t2, t3 = t * t, t * t * t
+	return 0.5
+		* ((p1 * 2) + (p2 - p0) * t + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * t2 + (p1 * 3 - p0 - p2 * 3 + p3) * t3)
+end
+
+function Spline.loop(points: { Vector3 }): Spline
+	assert(#points >= 4, "Spline.loop : au moins 4 points")
+	local count = #points
+	local function point(i: number): Vector3
+		return points[(i - 1) % count + 1]
+	end
+
+	-- table de longueur d'arc
+	local positions: { Vector3 } = {}
+	local distances: { number } = {}
+	local total = 0
+	for segment = 1, count do
+		local p0, p1, p2, p3 = point(segment - 1), point(segment), point(segment + 1), point(segment + 2)
+		for step = 0, SAMPLES_PER_SEGMENT - 1 do
+			local position = catmullRom(p0, p1, p2, p3, step / SAMPLES_PER_SEGMENT)
+			if #positions > 0 then
+				total += (position - positions[#positions]).Magnitude
+			end
+			table.insert(positions, position)
+			table.insert(distances, total)
+		end
+	end
+	total += (positions[1] - positions[#positions]).Magnitude
+	table.insert(positions, positions[1])
+	table.insert(distances, total)
+
+	local function locate(distance: number): Vector3
+		local d = distance % total
+		-- recherche dichotomique
+		local low, high = 1, #distances
+		while high - low > 1 do
+			local mid = (low + high) // 2
+			if distances[mid] <= d then
+				low = mid
+			else
+				high = mid
+			end
+		end
+		local span = distances[high] - distances[low]
+		local alpha = if span > 0 then (d - distances[low]) / span else 0
+		return positions[low]:Lerp(positions[high], alpha)
+	end
+
+	return {
+		length = total,
+		sample = function(distance: number): (Vector3, Vector3)
+			local position = locate(distance)
+			local ahead = locate(distance + 2)
+			local direction = ahead - position
+			if direction.Magnitude < 1e-6 then
+				direction = Vector3.new(0, 0, -1)
+			end
+			return position, direction.Unit
+		end,
+	}
+end
+
+return Spline
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="24">
+        <Properties>
+          <string name="Name">World</string>
+        </Properties>
+        <Item class="ModuleScript" referent="25">
+          <Properties>
+            <string name="Name">Halvik</string>
+            <string name="Source"><![CDATA[--!strict
+-- Plan de l'île de Halvik (le village-hub). Données seulement : le relief est calculé par Heightmap,
+-- les bâtiments sont construits par le serveur (WorldBuilder).
+-- Repère : X = est (+) / ouest (-), Z = sud (+) / nord (-), Y = hauteur. Niveau de la mer : Y = 0.
+
+export type Circle = { x: number, z: number, radius: number }
+export type Placement = { kind: string, x: number, z: number, rot: number, variant: number? }
+
+local Halvik = {
+	SEED = 20261207,
+	SEA_LEVEL = 0,
+
+	-- Zones de terrain détaillé (relief) puis d'océan simple autour.
+	TERRAIN_HALF = 1024,
+	OCEAN_HALF = 2048,
+	OCEAN_DEPTH = 28,
+
+	-- Forme générale
+	ISLAND = { x = 0, z = 0, radius = 600 },
+	COAST_WOBBLE = 120,
+
+	-- Le plateau du village
+	PLATEAU = { x = 0, z = -20, radius = 175, blend = 80, height = 38 },
+	SQUARE = { x = 0, z = 10, radius = 30 },
+
+	-- Falaises et collines au nord (derrière la grande halle)
+	RIDGE_START_Z = -170,
+	RIDGE_FULL_Z = -360,
+	RIDGE_HEIGHT = 85,
+
+	-- La baie et le port au sud
+	BAY = { x = 110, z = 470, radius = 230 },
+	RAMP = { fromX = 40, fromZ = 150, toX = 95, toZ = 300, width = 24, topHeight = 38, bottomHeight = 3 },
+	DOCK = { x = 100, z = 312, length = 90, rot = 0 },
+
+	-- L'arène d'entraînement à l'ouest
+	ARENA = { x = -330, z = 40, radius = 64, height = 30, blend = 50 },
+
+	-- La tour de guet sur la falaise nord-ouest
+	WATCHTOWER = { x = -205, z = -300 },
+
+	-- La forêt à l'est
+	FOREST = { x = 320, z = -60, radius = 230 },
+
+	-- Spawn : face à la grande halle
+	SPAWN = { x = 0, z = 40, facingX = 0, facingZ = -1 },
+
+	-- Chemins de terre (segments)
+	PATHS = {
+		{ ax = 0, az = 10, bx = 0, bz = -110, width = 14 }, -- place -> grande halle
+		{ ax = 0, az = 10, bx = 120, bz = -10, width = 12 }, -- place -> forge
+		{ ax = 0, az = 10, bx = 40, bz = 150, width = 14 }, -- place -> haut de la rampe
+		{ ax = 40, az = 150, bx = 95, bz = 300, width = 16 }, -- rampe -> port
+		{ ax = 0, az = 10, bx = -170, bz = 30, width = 12 }, -- place -> sortie ouest
+		{ ax = -170, az = 30, bx = -270, bz = 40, width = 12 }, -- -> arène
+		{ ax = -120, az = -60, bx = -205, bz = -290, width = 9 }, -- -> tour de guet
+		{ ax = 0, az = 10, bx = -120, bz = -60, width = 10 },
+	},
+
+	BUILDINGS = {
+		{ kind = "GreatHall", x = 0, z = -128, rot = 0 },
+		{ kind = "Forge", x = 128, z = -12, rot = -90 },
+		{ kind = "Roost", x = 75, z = -120, rot = -35 },
+		{ kind = "House", x = -95, z = -78, rot = 55, variant = 1 },
+		{ kind = "House", x = -132, z = 0, rot = 90, variant = 2 },
+		{ kind = "House", x = -105, z = 78, rot = 125, variant = 3 },
+		{ kind = "House", x = -45, z = 120, rot = 160, variant = 1 },
+		{ kind = "House", x = 98, z = -78, rot = -55, variant = 2 },
+		{ kind = "House", x = 118, z = 72, rot = -120, variant = 3 },
+		{ kind = "House", x = -60, z = -150, rot = 20, variant = 2 },
+		{ kind = "Stall", x = -34, z = 26, rot = 90, variant = 1 },
+		{ kind = "Stall", x = 34, z = 26, rot = -90, variant = 2 },
+		{ kind = "Stall", x = -30, z = -22, rot = 60, variant = 3 },
+		{ kind = "Brazier", x = 0, z = 10, rot = 0 },
+		{ kind = "Watchtower", x = -205, z = -300, rot = 30 },
+		{ kind = "Arena", x = -330, z = 40, rot = 90 },
+		{ kind = "Dock", x = 100, z = 312, rot = 0 },
+		{ kind = "Longship", x = 128, z = 360, rot = 0 },
+		{ kind = "Longship", x = 72, z = 382, rot = 8 },
+		{ kind = "Sheep", x = 60, z = 60, rot = 20 },
+		{ kind = "Sheep", x = 70, z = 52, rot = 140 },
+		{ kind = "Sheep", x = 52, z = 48, rot = 260 },
+		{ kind = "Sheep", x = -70, z = 40, rot = 90 },
+	} :: { Placement },
+
+	-- Les endroits où on ne pose pas d'arbres ni de rochers
+	CLEAR_ZONES = {
+		{ x = 0, z = -20, radius = 200 },
+		{ x = -330, z = 40, radius = 95 },
+		{ x = 100, z = 330, radius = 90 },
+		{ x = -205, z = -300, radius = 30 },
+	} :: { Circle },
+}
+
+return Halvik
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="26">
+          <Properties>
+            <string name="Name">Heightmap</string>
+            <string name="Source"><![CDATA[--!strict
+-- Relief de l'île : hauteur et matériau du sol en tout point (x, z).
+-- Module sans service Roblox : déterministe, testable, et utilisable aussi par le client
+-- (ex. pour garder la caméra du menu au-dessus du sol).
+
+local Halvik = require(script.Parent.Halvik)
+local Noise = require(script.Parent.Noise)
+
+export type Heightmap = {
+	height: (x: number, z: number) -> number,
+	-- nom d'un Enum.Material (le serveur le convertit), d'après la hauteur et la pente (studs par stud)
+	material: (x: number, z: number, height: number, slope: number) -> string,
+	isClear: (x: number, z: number) -> boolean,
+	isForest: (x: number, z: number) -> boolean,
+	pathDistance: (x: number, z: number) -> number,
+	maxRadius: number,
+}
+
+local function clamp01(t: number): number
+	return if t < 0 then 0 elseif t > 1 then 1 else t
+end
+
+local function smoothstep(edge0: number, edge1: number, x: number): number
+	local t = clamp01((x - edge0) / (edge1 - edge0))
+	return t * t * (3 - 2 * t)
+end
+
+local function lerp(a: number, b: number, t: number): number
+	return a + (b - a) * t
+end
+
+-- distance d'un point à un segment, et position le long du segment (0..1)
+local function segment(
+	px: number,
+	pz: number,
+	ax: number,
+	az: number,
+	bx: number,
+	bz: number
+): (number, number)
+	local abx, abz = bx - ax, bz - az
+	local lengthSq = abx * abx + abz * abz
+	local u = if lengthSq > 0 then clamp01(((px - ax) * abx + (pz - az) * abz) / lengthSq) else 0
+	local cx, cz = ax + abx * u, az + abz * u
+	local dx, dz = px - cx, pz - cz
+	return math.sqrt(dx * dx + dz * dz), u
+end
+
+local Heightmap = {}
+
+function Heightmap.new(): Heightmap
+	local noise = Noise.new(Halvik.SEED)
+	local detail = Noise.new(Halvik.SEED + 17)
+	local island = Halvik.ISLAND
+	local plateau = Halvik.PLATEAU
+	local ramp = Halvik.RAMP
+	local bay = Halvik.BAY
+	local arena = Halvik.ARENA
+	local maxRadius = island.radius + Halvik.COAST_WOBBLE + 80
+
+	local function pathDistance(x: number, z: number): number
+		local best = math.huge
+		for _, path in Halvik.PATHS do
+			local d = segment(x, z, path.ax, path.az, path.bx, path.bz) - path.width * 0.5
+			if d < best then
+				best = d
+			end
+		end
+		return best
+	end
+
+	local function height(x: number, z: number): number
+		local dx, dz = x - island.x, z - island.z
+		local dist = math.sqrt(dx * dx + dz * dz)
+
+		-- loin de l'île : fond marin simple (rapide)
+		if dist > maxRadius then
+			return -Halvik.OCEAN_DEPTH
+		end
+
+		local angle = math.atan2(dz, dx)
+		local coast = island.radius
+			+ noise.fbm(math.cos(angle) * 1.6 + 7.3, math.sin(angle) * 1.6 - 3.1, 3) * Halvik.COAST_WOBBLE
+		local t = 1 - dist / coast -- > 0 sur l'île, 0 sur la côte
+
+		local h: number
+		if t > 0 then
+			h = 4 + smoothstep(0, 0.32, t) * 30 + noise.fbm(x / 260, z / 260, 4) * 30 * smoothstep(0, 0.4, t)
+		else
+			h = math.max(4 + t * 160, -Halvik.OCEAN_DEPTH)
+		end
+
+		-- collines et falaises au nord
+		local north = smoothstep(Halvik.RIDGE_START_Z, Halvik.RIDGE_FULL_Z, z)
+		if north > 0 then
+			local cliff = smoothstep(0.0, 0.07, t) -- montée très raide près de la côte = falaise
+			local hills = Halvik.RIDGE_HEIGHT + noise.fbm(x / 140 + 40, z / 140, 4) * 55
+			h += north * cliff * hills
+		end
+
+		-- petits reliefs partout sur la terre ferme
+		if t > 0 then
+			h += detail.fbm(x / 45, z / 45, 3) * 2.5 * smoothstep(0, 0.2, t)
+		end
+
+		-- l'arène : un replat
+		do
+			local adx, adz = x - arena.x, z - arena.z
+			local ad = math.sqrt(adx * adx + adz * adz)
+			local w = 1 - smoothstep(arena.radius, arena.radius + arena.blend, ad)
+			if w > 0 then
+				h = lerp(h, arena.height, w)
+			end
+		end
+
+		-- la baie du port : creusée
+		do
+			local bdx, bdz = x - bay.x, z - bay.z
+			local bd = math.sqrt(bdx * bdx + bdz * bdz)
+			local w = 1 - smoothstep(bay.radius * 0.45, bay.radius, bd)
+			if w > 0 then
+				h = lerp(h, math.min(h, -16), w)
+			end
+		end
+
+		-- le plateau du village : presque plat
+		do
+			local pdx, pdz = x - plateau.x, z - plateau.z
+			local pd = math.sqrt(pdx * pdx + pdz * pdz)
+			local w = 1 - smoothstep(plateau.radius, plateau.radius + plateau.blend, pd)
+			if w > 0 then
+				h = lerp(h, plateau.height + detail.fbm(x / 60, z / 60, 2) * 1.2, w)
+			end
+		end
+
+		-- la rampe qui descend au port
+		do
+			local d, u = segment(x, z, ramp.fromX, ramp.fromZ, ramp.toX, ramp.toZ)
+			local w = 1 - smoothstep(ramp.width * 0.5, ramp.width * 0.5 + 26, d)
+			if w > 0 then
+				local target = lerp(ramp.topHeight, ramp.bottomHeight, smoothstep(0, 1, u))
+				h = lerp(h, target, w)
+			end
+		end
+
+		return h
+	end
+
+	local forest = Halvik.FOREST
+	local function isForest(x: number, z: number): boolean
+		local fx, fz = x - forest.x, z - forest.z
+		local radius = forest.radius * (0.8 + detail.fbm(x / 90, z / 90, 2) * 0.5)
+		return fx * fx + fz * fz < radius * radius
+	end
+
+	local function isClear(x: number, z: number): boolean
+		for _, zone in Halvik.CLEAR_ZONES do
+			local dx, dz = x - zone.x, z - zone.z
+			if dx * dx + dz * dz < zone.radius * zone.radius then
+				return true
+			end
+		end
+		return pathDistance(x, z) < 6
+	end
+
+	local function material(x: number, z: number, h: number, slope: number): string
+		if h < -2 then
+			return if h < -14 then "Mud" else "Sand"
+		end
+		local sx, sz = x - Halvik.SQUARE.x, z - Halvik.SQUARE.z
+		if sx * sx + sz * sz < Halvik.SQUARE.radius * Halvik.SQUARE.radius then
+			return "Cobblestone"
+		end
+		if slope > 1.1 then
+			return "Rock"
+		end
+		if slope > 0.65 then
+			return "Slate"
+		end
+		if h < 5 then
+			return "Sand"
+		end
+		if pathDistance(x, z) < 0 then
+			return "Ground"
+		end
+		if h > 125 then
+			return "Rock"
+		end
+		if isForest(x, z) then
+			return "LeafyGrass"
+		end
+		return "Grass"
+	end
+
+	return {
+		height = height,
+		material = material,
+		isClear = isClear,
+		isForest = isForest,
+		pathDistance = pathDistance,
+		maxRadius = maxRadius,
+	}
+end
+
+return Heightmap
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="27">
+          <Properties>
+            <string name="Name">Noise</string>
+            <string name="Source"><![CDATA[--!strict
+-- Bruit de Perlin 2D déterministe (même graine = même monde, sur le serveur comme dans les tests).
+-- On n'utilise pas math.noise pour pouvoir tester le relief hors de Roblox.
+
+export type Noise2D = {
+	sample: (x: number, y: number) -> number, -- environ [-1, 1]
+	fbm: (x: number, y: number, octaves: number) -> number, -- environ [-1, 1]
+}
+
+local GRADIENTS = {
+	{ 1, 1 },
+	{ -1, 1 },
+	{ 1, -1 },
+	{ -1, -1 },
+	{ 1, 0 },
+	{ -1, 0 },
+	{ 0, 1 },
+	{ 0, -1 },
+}
+
+local Noise = {}
+
+function Noise.new(seed: number): Noise2D
+	-- permutation mélangée par un générateur congruentiel (Park-Miller)
+	local state = math.floor(seed) % 2147483647
+	if state <= 0 then
+		state += 2147483646
+	end
+	local function nextRandom(): number
+		state = (state * 16807) % 2147483647
+		return state
+	end
+
+	local p: { number } = table.create(256)
+	for i = 1, 256 do
+		p[i] = i - 1
+	end
+	for i = 256, 2, -1 do
+		local j = nextRandom() % i + 1
+		p[i], p[j] = p[j], p[i]
+	end
+	local perm: { number } = table.create(512)
+	for i = 1, 512 do
+		perm[i] = p[(i - 1) % 256 + 1]
+	end
+
+	local function fade(t: number): number
+		return t * t * t * (t * (t * 6 - 15) + 10)
+	end
+
+	local function dotGrad(hash: number, x: number, y: number): number
+		local g = GRADIENTS[hash % 8 + 1]
+		return g[1] * x + g[2] * y
+	end
+
+	local function sample(x: number, y: number): number
+		local xf, yf = math.floor(x), math.floor(y)
+		local xi, yi = xf % 256, yf % 256
+		local dx, dy = x - xf, y - yf
+		local u, v = fade(dx), fade(dy)
+		local a = perm[xi + 1] + yi
+		local b = perm[xi + 2] + yi
+		local n00 = dotGrad(perm[a + 1], dx, dy)
+		local n01 = dotGrad(perm[a + 2], dx, dy - 1)
+		local n10 = dotGrad(perm[b + 1], dx - 1, dy)
+		local n11 = dotGrad(perm[b + 2], dx - 1, dy - 1)
+		local nx0 = n00 + u * (n10 - n00)
+		local nx1 = n01 + u * (n11 - n01)
+		return (nx0 + v * (nx1 - nx0)) * 1.2
+	end
+
+	local function fbm(x: number, y: number, octaves: number): number
+		local total, amplitude, frequency, norm = 0, 1, 1, 0
+		for _ = 1, octaves do
+			total += sample(x * frequency, y * frequency) * amplitude
+			norm += amplitude
+			amplitude *= 0.5
+			frequency *= 2.03
+		end
+		return total / norm
+	end
+
+	return { sample = sample, fbm = fbm }
+end
+
+return Noise
+]]></string>
+          </Properties>
+        </Item>
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="16">
+  <Item class="ServerScriptService" referent="28">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="17">
+    <Item class="Script" referent="29">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -611,11 +1480,11 @@ end
 print("[Server] démarré")
 ]]></string>
       </Properties>
-      <Item class="Folder" referent="18">
+      <Item class="Folder" referent="30">
         <Properties>
           <string name="Name">Systems</string>
         </Properties>
-        <Item class="ModuleScript" referent="19">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">PlayerData</string>
             <string name="Source"><![CDATA[--!strict
@@ -715,6 +1584,11 @@ local function buildView(profile: PlayerProfile): Types.ProfileView
 		visits = profile.stats.visits,
 		playTimeMinutes = math.floor(profile.stats.playTime / 60),
 		dataMode = mode,
+		settings = {
+			music = profile.settings.music,
+			sfx = profile.settings.sfx,
+			graphics = profile.settings.graphics :: Types.GraphicsSetting,
+		},
 	}
 end
 
@@ -1000,18 +1874,1726 @@ return PlayerData
 ]]></string>
           </Properties>
         </Item>
+        <Item class="ModuleScript" referent="32">
+          <Properties>
+            <string name="Name">SettingsService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Enregistre les réglages envoyés par le client (après validation stricte).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local Settings = require(Shared.Settings)
+
+local PlayerData =
+	require(ServerScriptService:WaitForChild("Server"):WaitForChild("Systems"):WaitForChild("PlayerData"))
+
+local SettingsService = {}
+
+local function validate(_player: Player, ...: any): boolean
+	if select("#", ...) ~= 2 then
+		return false
+	end
+	local key, value = ...
+	return Settings.isValid(key, value)
+end
+
+function SettingsService.init()
+	Net.onServer("UpdateSetting", validate, function(player: Player, key: string, value: any)
+		local profile = PlayerData.get(player)
+		if profile == nil then
+			return
+		end
+		local settings = profile.settings :: any
+		settings[key] = Settings.normalize(key, value)
+	end)
+end
+
+return SettingsService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="33">
+          <Properties>
+            <string name="Name">SpawnService</string>
+            <string name="Source"><![CDATA[--!strict
+-- SpawnService : les personnages n'apparaissent PAS automatiquement.
+-- Le joueur arrive dans le menu ; son personnage apparaît quand il clique sur « Jouer »
+-- (et que le monde est prêt). Pendant le menu, le serveur lui envoie la map autour de l'île.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+
+local Systems = ServerScriptService:WaitForChild("Server"):WaitForChild("Systems")
+local PlayerData = require(Systems:WaitForChild("PlayerData"))
+local WorldBuilder = require(Systems:WaitForChild("WorldBuilder"))
+
+local RESPAWN_DELAY = 4
+
+local SpawnService = {}
+
+local spawning: { [Player]: boolean } = {}
+
+local function focusMenu(player: Player)
+	if player.Character == nil then
+		player.ReplicationFocus = WorldBuilder.getStreamFocus()
+	end
+end
+
+local function spawnCharacter(player: Player)
+	if spawning[player] or player.Parent == nil then
+		return
+	end
+	spawning[player] = true
+	local ok, err = pcall(function()
+		player:LoadCharacter()
+	end)
+	spawning[player] = nil
+	if not ok then
+		warn(`[SpawnService] LoadCharacter a échoué pour {player.Name} : {err}`)
+	end
+end
+
+local function onCharacterAdded(player: Player, character: Model)
+	player.ReplicationFocus = nil
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if humanoid and humanoid:IsA("Humanoid") then
+		humanoid.Died:Connect(function()
+			task.delay(RESPAWN_DELAY, function()
+				if player.Parent ~= nil and player.Character == character then
+					spawnCharacter(player)
+				end
+			end)
+		end)
+	end
+end
+
+local function onPlayerAdded(player: Player)
+	player.CharacterAdded:Connect(function(character: Model)
+		onCharacterAdded(player, character)
+	end)
+	if WorldBuilder.isReady() then
+		focusMenu(player)
+	end
+end
+
+function SpawnService.init()
+	Players.CharacterAutoLoads = false
+
+	Net.onServer("RequestSpawn", Net.noPayload, function(player: Player)
+		-- un seul personnage à la fois, monde prêt, profil chargé
+		if player.Character ~= nil or not WorldBuilder.isReady() or PlayerData.get(player) == nil then
+			return
+		end
+		spawnCharacter(player)
+	end)
+end
+
+function SpawnService.start()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		spawning[player] = nil
+	end)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+	WorldBuilder.Ready:Connect(function()
+		for _, player in Players:GetPlayers() do
+			focusMenu(player)
+		end
+	end)
+end
+
+return SpawnService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="34">
+          <Properties>
+            <string name="Name">VillageLife</string>
+            <string name="Source"><![CDATA[--!strict
+-- La vie du village. Pour l'instant : les moutons qu'on peut caresser (ils sautent et bêlent).
+
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local WorldBuilder =
+	require(ServerScriptService:WaitForChild("Server"):WaitForChild("Systems"):WaitForChild("WorldBuilder"))
+
+local HOP_HEIGHT = 2.2
+local HOP_STEPS = 14
+local COOLDOWN = 2.5
+
+local VillageLife = {}
+
+local busy: { [BasePart]: boolean } = {}
+
+local function bubble(body: BasePart)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Baa"
+	gui.Size = UDim2.fromOffset(120, 44)
+	gui.StudsOffset = Vector3.new(0, 4.5, 0)
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 120
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.FredokaOne
+	label.Text = "Bêêê !"
+	label.TextScaled = true
+	label.TextColor3 = Color3.fromRGB(255, 255, 255)
+	label.TextStrokeTransparency = 0.3
+	label.Parent = gui
+	gui.Parent = body
+	task.delay(1.6, function()
+		gui:Destroy()
+	end)
+end
+
+local function hop(body: BasePart, prompt: ProximityPrompt)
+	if busy[body] then
+		return
+	end
+	busy[body] = true
+	prompt.Enabled = false -- l'invite disparaît pendant que le mouton récupère
+	local model = body.Parent
+	local parts: { BasePart } = {}
+	local origins: { CFrame } = {}
+	if model then
+		for _, child in model:GetChildren() do
+			if child:IsA("BasePart") then
+				table.insert(parts, child)
+				table.insert(origins, child.CFrame)
+			end
+		end
+	end
+	bubble(body)
+	for step = 1, HOP_STEPS do
+		local lift = math.sin(step / HOP_STEPS * math.pi) * HOP_HEIGHT
+		for i, part in parts do
+			part.CFrame = origins[i] + Vector3.new(0, lift, 0)
+		end
+		task.wait(1 / 30)
+	end
+	for i, part in parts do
+		part.CFrame = origins[i]
+	end
+	task.wait(COOLDOWN)
+	busy[body] = nil
+	prompt.Enabled = true
+end
+
+local function setupSheep(body: BasePart)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Pet"
+	prompt.ObjectText = "Sheep"
+	prompt:SetAttribute("ActionKey", "prompt.sheep.action")
+	prompt:SetAttribute("ObjectKey", "prompt.sheep.object")
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = body
+	prompt.Triggered:Connect(function()
+		task.spawn(hop, body, prompt)
+	end)
+end
+
+function VillageLife.start()
+	local function setupAll()
+		for _, body in WorldBuilder.getSheep() do
+			setupSheep(body)
+		end
+	end
+	if WorldBuilder.isReady() then
+		setupAll()
+	else
+		WorldBuilder.Ready:Once(setupAll)
+	end
+end
+
+return VillageLife
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="35">
+          <Properties>
+            <string name="Name">WorldBuilder</string>
+            <string name="Source"><![CDATA[--!strict
+-- WorldBuilder : construit le monde au démarrage du serveur (terrain, mer, nuages, village, nature).
+-- Le fichier livré ne contient pas la map : tout vient du code, donc chaque livraison reste propre.
+-- Quand c'est fini : workspace:GetAttribute("WorldReady") == true et le signal Ready est émis.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Halvik = require(Shared.World.Halvik)
+local HeightmapModule = require(Shared.World.Heightmap)
+local Signal = require(Shared.Util.Signal)
+
+local WorldFolder = ServerScriptService:WaitForChild("Server"):WaitForChild("World")
+local BuildingKit = require(WorldFolder.BuildingKit)
+local TerrainWriter = require(WorldFolder.TerrainWriter)
+
+type Heightmap = HeightmapModule.Heightmap
+type Ctx = BuildingKit.Ctx
+
+local WorldBuilder = {}
+
+WorldBuilder.Ready = Signal.new() :: Signal.Signal<>
+
+local ready = false
+local root: Folder? = nil
+local streamFocus: BasePart? = nil
+local sheepBodies: { BasePart } = {}
+
+local function makeRandom(seed: number): () -> number
+	local state = seed % 2147483647
+	return function(): number
+		state = (state * 16807) % 2147483647
+		return state / 2147483647
+	end
+end
+
+local function folder(parent: Instance, name: string): Folder
+	local f = Instance.new("Folder")
+	f.Name = name
+	f.Parent = parent
+	return f
+end
+
+local function setupSkyAndWater(terrain: Terrain)
+	terrain.WaterColor = Color3.fromRGB(30, 88, 106)
+	terrain.WaterReflectance = 0.8
+	terrain.WaterTransparency = 0.55
+	terrain.WaterWaveSize = 0.18
+	terrain.WaterWaveSpeed = 9
+
+	local clouds = Instance.new("Clouds")
+	clouds.Cover = 0.62
+	clouds.Density = 0.55
+	clouds.Color = Color3.fromRGB(255, 226, 206)
+	clouds.Parent = terrain
+end
+
+-- La mer lointaine (au-delà du terrain) : de grandes plaques simples, cachées par la brume.
+local function buildFarSea(parent: Instance)
+	local seaFolder = folder(parent, "FarSea")
+	local tile = 2048
+	local inner = Halvik.OCEAN_HALF
+	for i = -3, 2 do
+		for j = -3, 2 do
+			local x0, z0 = i * tile, j * tile
+			local inside = x0 >= -inner and x0 + tile <= inner and z0 >= -inner and z0 + tile <= inner
+			if not inside then
+				local part = Instance.new("Part")
+				part.Name = "Sea"
+				part.Anchored = true
+				part.CanCollide = false
+				part.CanQuery = false
+				part.CanTouch = false
+				part.CastShadow = false
+				part.Size = Vector3.new(tile, 1, tile)
+				part.CFrame = CFrame.new(x0 + tile / 2, -0.6, z0 + tile / 2)
+				part.Color = Color3.fromRGB(34, 80, 98)
+				part.Material = Enum.Material.SmoothPlastic
+				part.Reflectance = 0.2
+				part.Parent = seaFolder
+			end
+		end
+	end
+end
+
+local function groundHeight(map: Heightmap, x: number, z: number): number
+	local lowest = map.height(x, z)
+	for _, offset in { { 8, 8 }, { -8, 8 }, { 8, -8 }, { -8, -8 } } do
+		lowest = math.min(lowest, map.height(x + offset[1], z + offset[2]))
+	end
+	return lowest
+end
+
+local ON_WATER: { [string]: boolean } = { Dock = true, Longship = true }
+
+local function buildVillage(parent: Instance, map: Heightmap)
+	local village = folder(parent, "Halvik")
+	for index, placement in Halvik.BUILDINGS do
+		local y = if ON_WATER[placement.kind]
+			then Halvik.SEA_LEVEL
+			else groundHeight(map, placement.x, placement.z)
+		local origin = CFrame.new(placement.x, y, placement.z) * CFrame.Angles(0, math.rad(placement.rot), 0)
+		local ctx: Ctx = BuildingKit.newCtx(village, `{placement.kind}{index}`, origin)
+		local variant = placement.variant or 1
+		local kind = placement.kind
+		if kind == "House" then
+			BuildingKit.House(ctx, variant)
+		elseif kind == "GreatHall" then
+			BuildingKit.GreatHall(ctx)
+		elseif kind == "Forge" then
+			BuildingKit.Forge(ctx)
+		elseif kind == "Roost" then
+			BuildingKit.Roost(ctx)
+		elseif kind == "Stall" then
+			BuildingKit.Stall(ctx, variant)
+		elseif kind == "Brazier" then
+			BuildingKit.Brazier(ctx)
+		elseif kind == "Watchtower" then
+			BuildingKit.Watchtower(ctx)
+		elseif kind == "Arena" then
+			BuildingKit.Arena(ctx)
+		elseif kind == "Dock" then
+			BuildingKit.Dock(ctx)
+		elseif kind == "Longship" then
+			BuildingKit.Longship(ctx)
+		elseif kind == "Sheep" then
+			table.insert(sheepBodies, BuildingKit.Sheep(ctx))
+		else
+			warn(`[WorldBuilder] type de bâtiment inconnu : {kind}`)
+		end
+	end
+end
+
+local function scatterNature(parent: Instance, map: Heightmap)
+	local nature = folder(parent, "Nature")
+	local random = makeRandom(Halvik.SEED + 99)
+	local reach = map.maxRadius
+	local treeCount, rockCount = 0, 0
+
+	local function slopeAt(x: number, z: number, h: number): number
+		return math.max(math.abs(map.height(x + 3, z) - h), math.abs(map.height(x, z + 3) - h)) / 3
+	end
+
+	local cell = 26
+	for x = -reach, reach, cell do
+		for z = -reach, reach, cell do
+			local px, pz = x + (random() - 0.5) * cell * 0.8, z + (random() - 0.5) * cell * 0.8
+			local h = map.height(px, pz)
+			local roll = random()
+			if h > 6 and h < 122 and not map.isClear(px, pz) then
+				local forest = map.isForest(px, pz)
+				local chance = if forest then 0.72 else 0.05
+				if roll < chance and slopeAt(px, pz, h) < 0.6 then
+					local origin = CFrame.new(px, h - 0.6, pz) * CFrame.Angles(0, random() * math.pi * 2, 0)
+					local ctx = BuildingKit.newCtx(nature, "Tree", origin)
+					local scale = 0.8 + random() * 0.6
+					if random() < (if forest then 0.7 else 0.45) then
+						BuildingKit.Pine(ctx, scale, random())
+					else
+						BuildingKit.Broadleaf(ctx, scale, random() < 0.25)
+					end
+					treeCount += 1
+				end
+			end
+		end
+		task.wait()
+	end
+
+	cell = 48
+	for x = -reach, reach, cell do
+		for z = -reach, reach, cell do
+			local px, pz = x + (random() - 0.5) * cell, z + (random() - 0.5) * cell
+			local h = map.height(px, pz)
+			local roll = random()
+			if h > 1 and not map.isClear(px, pz) then
+				local rocky = slopeAt(px, pz, h) > 0.35 or h < 9
+				if roll < (if rocky then 0.35 else 0.04) then
+					local ctx = BuildingKit.newCtx(nature, "Rock", CFrame.new(px, h, pz))
+					BuildingKit.Rock(ctx, 3 + random() * 8, random() * 360)
+					rockCount += 1
+				end
+			end
+		end
+	end
+	return treeCount, rockCount
+end
+
+local function buildSpawn(parent: Instance, map: Heightmap)
+	local s = Halvik.SPAWN
+	local position = Vector3.new(s.x, map.height(s.x, s.z) + 0.5, s.z)
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "VillageSpawn"
+	spawn.Anchored = true
+	spawn.Size = Vector3.new(10, 1, 10)
+	spawn.CFrame = CFrame.lookAt(position, position + Vector3.new(s.facingX, 0, s.facingZ))
+	spawn.Material = Enum.Material.Slate
+	spawn.Color = Color3.fromRGB(96, 94, 90)
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Parent = parent
+
+	local focus = Instance.new("Part")
+	focus.Name = "StreamFocus"
+	focus.Anchored = true
+	focus.CanCollide = false
+	focus.CanQuery = false
+	focus.CanTouch = false
+	focus.Transparency = 1
+	focus.Size = Vector3.new(1, 1, 1)
+	focus.CFrame = CFrame.new(0, 40, 40)
+	focus.Parent = parent
+	streamFocus = focus
+end
+
+-- API ----------------------------------------------------------------------------
+
+function WorldBuilder.isReady(): boolean
+	return ready
+end
+
+-- Point autour duquel le serveur envoie la map aux joueurs qui sont encore dans le menu.
+function WorldBuilder.getStreamFocus(): BasePart?
+	return streamFocus
+end
+
+function WorldBuilder.getSheep(): { BasePart }
+	return sheepBodies
+end
+
+function WorldBuilder.init()
+	workspace:SetAttribute("WorldReady", false)
+	root = folder(workspace, "World")
+end
+
+function WorldBuilder.start()
+	local started = os.clock()
+	local parent = root :: Folder
+	local terrain = workspace.Terrain
+
+	setupSkyAndWater(terrain)
+	local map = HeightmapModule.new()
+	TerrainWriter.build(terrain, map)
+	buildFarSea(parent)
+	buildSpawn(parent, map)
+	buildVillage(parent, map)
+	local trees, rocks = scatterNature(parent, map)
+
+	ready = true
+	workspace:SetAttribute("WorldReady", true)
+	WorldBuilder.Ready:Fire()
+	print(
+		`[WorldBuilder] Halvik prête en {string.format("%.1f", os.clock() - started)} s `
+			.. `({#parent:GetDescendants()} objets, {trees} arbres, {rocks} rochers)`
+	)
+end
+
+return WorldBuilder
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="36">
+        <Properties>
+          <string name="Name">World</string>
+        </Properties>
+        <Item class="ModuleScript" referent="37">
+          <Properties>
+            <string name="Name">BuildingKit</string>
+            <string name="Source"><![CDATA[--!strict
+-- Kit de construction du village viking, en pièces Roblox simples (en attendant les modèles 3D).
+-- Chaque fonction construit un bâtiment dans un Model, à partir d'une origine (CFrame au sol, face avant = +Z local).
+
+export type Ctx = { model: Model, origin: CFrame }
+
+local C = Color3.fromRGB
+local rad = math.rad
+
+local PAL = {
+	woodDark = C(70, 50, 36),
+	wood = C(112, 80, 52),
+	plank = C(146, 108, 70),
+	stone = C(122, 120, 114),
+	stoneDark = C(86, 84, 80),
+	turf = C(90, 112, 58),
+	shingle = C(74, 54, 42),
+	straw = C(196, 164, 92),
+	iron = C(60, 60, 66),
+	red = C(158, 50, 38),
+	blue = C(50, 80, 126),
+	ochre = C(200, 152, 58),
+	green = C(62, 104, 70),
+	cloth = C(228, 216, 190),
+	black = C(32, 30, 30),
+	fireGlow = C(255, 150, 60),
+	pineDark = C(46, 84, 52),
+	pine = C(58, 102, 60),
+	leaf = C(92, 132, 64),
+	autumn = C(196, 112, 44),
+	bark = C(84, 64, 48),
+	rock = C(116, 114, 108),
+}
+
+local SHIELD_COLORS = { PAL.red, PAL.blue, PAL.ochre, PAL.green }
+
+local Kit = {}
+Kit.PALETTE = PAL
+
+function Kit.newCtx(parent: Instance, name: string, origin: CFrame): Ctx
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = parent
+	return { model = model, origin = origin }
+end
+
+local function finish(
+	part: BasePart,
+	ctx: Ctx,
+	size: Vector3,
+	localCf: CFrame,
+	color: Color3,
+	material: Enum.Material
+)
+	part.Anchored = true
+	part.Size = size
+	part.CFrame = ctx.origin * localCf
+	part.Color = color
+	part.Material = material
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Parent = ctx.model
+end
+
+local function block(ctx: Ctx, size: Vector3, localCf: CFrame, color: Color3, material: Enum.Material): Part
+	local part = Instance.new("Part")
+	finish(part, ctx, size, localCf, color, material)
+	return part
+end
+
+local function wedge(
+	ctx: Ctx,
+	size: Vector3,
+	localCf: CFrame,
+	color: Color3,
+	material: Enum.Material
+): WedgePart
+	local part = Instance.new("WedgePart")
+	finish(part, ctx, size, localCf, color, material)
+	return part
+end
+
+-- Cylindre : l'axe est le X local. upright = vertical.
+local function cylinder(
+	ctx: Ctx,
+	length: number,
+	diameter: number,
+	localCf: CFrame,
+	color: Color3,
+	material: Enum.Material
+): Part
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Cylinder
+	finish(part, ctx, Vector3.new(length, diameter, diameter), localCf, color, material)
+	return part
+end
+
+local function upright(position: Vector3): CFrame
+	return CFrame.new(position) * CFrame.Angles(0, 0, rad(90))
+end
+
+local function ball(ctx: Ctx, diameter: number, localCf: CFrame, color: Color3, material: Enum.Material): Part
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Ball
+	finish(part, ctx, Vector3.new(diameter, diameter, diameter), localCf, color, material)
+	return part
+end
+
+-- Ellipsoïde (bloc + maillage sphère) : feuillages, laine, paille. Sans collision.
+local function ellipsoid(
+	ctx: Ctx,
+	size: Vector3,
+	localCf: CFrame,
+	color: Color3,
+	material: Enum.Material
+): Part
+	local part = block(ctx, size, localCf, color, material)
+	part.CanCollide = false
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = part
+	return part
+end
+
+local function addLight(part: BasePart, range: number, brightness: number)
+	local light = Instance.new("PointLight")
+	light.Color = PAL.fireGlow
+	light.Range = range
+	light.Brightness = brightness
+	light.Shadows = false
+	light.Parent = part
+end
+
+local function addFire(part: BasePart, size: number)
+	local fire = Instance.new("Fire")
+	fire.Size = size
+	fire.Heat = size * 1.2
+	fire.Color = C(255, 140, 50)
+	fire.SecondaryColor = C(255, 60, 20)
+	fire.Parent = part
+end
+
+local function addEmbers(part: BasePart, rate: number)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(1.2, 2.6)
+	emitter.Speed = NumberRange.new(3, 7)
+	emitter.SpreadAngle = Vector2.new(25, 25)
+	emitter.Acceleration = Vector3.new(0, 3, 0)
+	emitter.LightEmission = 1
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Color = ColorSequence.new(C(255, 190, 90), C(255, 80, 30))
+	emitter.Parent = part
+end
+
+local function addSmoke(part: BasePart)
+	local smoke = Instance.new("Smoke")
+	smoke.Color = C(150, 140, 135)
+	smoke.Opacity = 0.08
+	smoke.RiseVelocity = 3
+	smoke.Size = 2
+	smoke.Parent = part
+end
+
+-- Pièce invisible qui porte une flamme (+ lumière)
+local function flame(ctx: Ctx, position: Vector3, size: number, lightRange: number)
+	local holder =
+		block(ctx, Vector3.new(1, 1, 1), CFrame.new(position), PAL.black, Enum.Material.SmoothPlastic)
+	holder.Transparency = 1
+	holder.CanCollide = false
+	holder.CanQuery = false
+	holder.CastShadow = false
+	addFire(holder, size)
+	addLight(holder, lightRange, 2)
+	return holder
+end
+
+-- Toit à deux pans + pignons + faîtage + planches croisées (signature viking).
+-- base : centre du haut des murs.
+local function gableRoof(
+	ctx: Ctx,
+	base: CFrame,
+	width: number,
+	length: number,
+	rise: number,
+	overhang: number,
+	color: Color3,
+	material: Enum.Material,
+	gableColor: Color3
+)
+	local half = width / 2
+	local angle = math.atan2(rise, half)
+	local thickness = 1.2
+	local slopeLength = math.sqrt(half * half + rise * rise) + overhang
+	for _, side in { -1, 1 } do
+		local downX, downY = side * math.cos(angle), -math.sin(angle)
+		local cx = side * half / 2 + downX * overhang / 2 + side * math.sin(angle) * thickness / 2
+		local cy = rise / 2 + downY * overhang / 2 + math.cos(angle) * thickness / 2
+		block(
+			ctx,
+			Vector3.new(slopeLength, thickness, length + overhang * 2),
+			base * CFrame.new(cx, cy, 0) * CFrame.Angles(0, 0, -side * angle),
+			color,
+			material
+		)
+	end
+	for _, endSide in { -1, 1 } do
+		local z = endSide * length / 2
+		wedge(
+			ctx,
+			Vector3.new(0.8, rise, half),
+			base * CFrame.new(half / 2, rise / 2, z) * CFrame.Angles(0, rad(-90), 0),
+			gableColor,
+			Enum.Material.WoodPlanks
+		)
+		wedge(
+			ctx,
+			Vector3.new(0.8, rise, half),
+			base * CFrame.new(-half / 2, rise / 2, z) * CFrame.Angles(0, rad(90), 0),
+			gableColor,
+			Enum.Material.WoodPlanks
+		)
+		-- planches croisées au sommet du pignon
+		local zEnd = endSide * (length / 2 + overhang)
+		for _, s in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(math.max(6, width * 0.28), 0.8, 0.8),
+				base * CFrame.new(0, rise + 1.2, zEnd) * CFrame.Angles(0, 0, s * angle),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+	end
+	block(
+		ctx,
+		Vector3.new(1.3, 1.3, length + overhang * 2 + 1),
+		base * CFrame.new(0, rise + 0.6, 0),
+		PAL.woodDark,
+		Enum.Material.Wood
+	)
+end
+
+local function shield(ctx: Ctx, localCf: CFrame, diameter: number, index: number)
+	cylinder(
+		ctx,
+		0.5,
+		diameter,
+		localCf,
+		SHIELD_COLORS[(index - 1) % #SHIELD_COLORS + 1],
+		Enum.Material.WoodPlanks
+	)
+	ball(ctx, diameter * 0.22, localCf * CFrame.new(0.3, 0, 0), PAL.iron, Enum.Material.Metal)
+end
+
+local function barrel(ctx: Ctx, position: Vector3)
+	cylinder(ctx, 3, 2.4, upright(position + Vector3.new(0, 1.5, 0)), PAL.wood, Enum.Material.WoodPlanks)
+	cylinder(ctx, 0.3, 2.55, upright(position + Vector3.new(0, 2.3, 0)), PAL.iron, Enum.Material.Metal)
+end
+
+local function crate(ctx: Ctx, position: Vector3, size: number, yaw: number)
+	block(
+		ctx,
+		Vector3.new(size, size, size),
+		CFrame.new(position + Vector3.new(0, size / 2, 0)) * CFrame.Angles(0, rad(yaw), 0),
+		PAL.plank,
+		Enum.Material.WoodPlanks
+	)
+end
+
+---------------------------------------------------------------------------------------------------
+-- Bâtiments
+---------------------------------------------------------------------------------------------------
+
+function Kit.House(ctx: Ctx, variant: number)
+	local w, len, wallH, rise = 20, 30, 9, 9
+	local floor = 1
+	block(
+		ctx,
+		Vector3.new(w + 2, 6, len + 2),
+		CFrame.new(0, floor - 3, 0),
+		PAL.stone,
+		Enum.Material.Cobblestone
+	)
+	block(
+		ctx,
+		Vector3.new(w, wallH, len),
+		CFrame.new(0, floor + wallH / 2, 0),
+		PAL.plank,
+		Enum.Material.WoodPlanks
+	)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(1.6, wallH + 0.4, 1.6),
+				CFrame.new(sx * w / 2, floor + wallH / 2, sz * len / 2),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+		-- volets
+		for _, z in { -6, 6 } do
+			block(
+				ctx,
+				Vector3.new(0.5, 3, 4),
+				CFrame.new(sx * (w / 2 + 0.25), floor + 5.5, z),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+	end
+	block(
+		ctx,
+		Vector3.new(w + 1, 1, len + 1),
+		CFrame.new(0, floor + wallH, 0),
+		PAL.woodDark,
+		Enum.Material.Wood
+	)
+	block(
+		ctx,
+		Vector3.new(5, 7, 0.6),
+		CFrame.new(0, floor + 3.5, len / 2 + 0.3),
+		PAL.woodDark,
+		Enum.Material.Wood
+	)
+	block(ctx, Vector3.new(7, 1, 1), CFrame.new(0, floor + 7.4, len / 2 + 0.5), PAL.wood, Enum.Material.Wood)
+
+	local roofColor, roofMaterial = PAL.shingle, Enum.Material.Wood
+	if variant == 2 then
+		roofColor, roofMaterial = PAL.turf, Enum.Material.Grass
+	elseif variant == 3 then
+		roofColor, roofMaterial = PAL.straw, Enum.Material.Fabric
+	end
+	gableRoof(
+		ctx,
+		CFrame.new(0, floor + wallH + 0.5, 0),
+		w,
+		len,
+		rise,
+		2.5,
+		roofColor,
+		roofMaterial,
+		PAL.plank
+	)
+
+	local chimney = block(
+		ctx,
+		Vector3.new(2.4, 6, 2.4),
+		CFrame.new(w / 4, floor + wallH + rise * 0.55, -len / 4),
+		PAL.stoneDark,
+		Enum.Material.Cobblestone
+	)
+	addSmoke(chimney)
+
+	local lantern = block(
+		ctx,
+		Vector3.new(0.9, 1.3, 0.9),
+		CFrame.new(3.6, floor + 6.2, len / 2 + 0.9),
+		PAL.fireGlow,
+		Enum.Material.Neon
+	)
+	addLight(lantern, 14, 1.5)
+
+	if variant == 2 then
+		-- tas de bûches
+		for i = 0, 2 do
+			cylinder(
+				ctx,
+				6,
+				1.4,
+				CFrame.new(-w / 2 - 1.6, 0.8 + i * 1.2, -4 + i * 0.3) * CFrame.Angles(0, rad(90), 0),
+				PAL.bark,
+				Enum.Material.Wood
+			)
+		end
+	elseif variant == 3 then
+		barrel(ctx, Vector3.new(w / 2 + 2, 0, len / 2 - 4))
+		barrel(ctx, Vector3.new(w / 2 + 2.4, 0, len / 2 - 7))
+	else
+		crate(ctx, Vector3.new(-w / 2 - 2, 0, len / 2 - 3), 2.6, 15)
+	end
+end
+
+function Kit.GreatHall(ctx: Ctx)
+	local w, len, wallH, rise = 46, 76, 16, 20
+	local floor = 1.5
+	block(
+		ctx,
+		Vector3.new(w + 4, 7, len + 4),
+		CFrame.new(0, floor - 3.5, 0),
+		PAL.stone,
+		Enum.Material.Cobblestone
+	)
+	-- marches
+	block(ctx, Vector3.new(22, 2, 3), CFrame.new(0, 0, len / 2 + 3.5), PAL.stoneDark, Enum.Material.Slate)
+	block(
+		ctx,
+		Vector3.new(22, 1.5, 3),
+		CFrame.new(0, -0.25, len / 2 + 6.5),
+		PAL.stoneDark,
+		Enum.Material.Slate
+	)
+
+	block(
+		ctx,
+		Vector3.new(w, wallH, len),
+		CFrame.new(0, floor + wallH / 2, 0),
+		PAL.plank,
+		Enum.Material.WoodPlanks
+	)
+	for i = 0, 5 do
+		local z = -len / 2 + i * len / 5
+		for _, sx in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(2.2, wallH + 0.5, 2.2),
+				CFrame.new(sx * (w / 2 + 0.3), floor + wallH / 2, z),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+	end
+	block(
+		ctx,
+		Vector3.new(w + 1.5, 1.4, len + 1.5),
+		CFrame.new(0, floor + wallH, 0),
+		PAL.woodDark,
+		Enum.Material.Wood
+	)
+
+	-- boucliers sur les côtés
+	local index = 1
+	for i = 1, 5 do
+		local z = -len / 2 + i * len / 6
+		for _, sx in { -1, 1 } do
+			shield(
+				ctx,
+				CFrame.new(sx * (w / 2 + 0.6), floor + wallH * 0.62, z)
+					* CFrame.Angles(0, if sx > 0 then 0 else rad(180), 0),
+				5,
+				index
+			)
+			index += 1
+		end
+	end
+
+	-- grandes portes et encadrement
+	for _, sx in { -1, 1 } do
+		block(
+			ctx,
+			Vector3.new(6, 11, 0.8),
+			CFrame.new(sx * 3.1, floor + 5.5, len / 2 + 0.4),
+			PAL.woodDark,
+			Enum.Material.Wood
+		)
+		block(
+			ctx,
+			Vector3.new(2, 13, 2),
+			CFrame.new(sx * 7.2, floor + 6.5, len / 2 + 0.6),
+			PAL.wood,
+			Enum.Material.Wood
+		)
+		-- bannières
+		block(
+			ctx,
+			Vector3.new(5, 11, 0.3),
+			CFrame.new(sx * 15, floor + wallH - 6.5, len / 2 + 0.3),
+			PAL.red,
+			Enum.Material.Fabric
+		)
+		-- piliers du porche
+		cylinder(
+			ctx,
+			15,
+			2.6,
+			upright(Vector3.new(sx * 10, floor + 7.5, len / 2 + 9)),
+			PAL.wood,
+			Enum.Material.Wood
+		)
+	end
+	block(
+		ctx,
+		Vector3.new(16.4, 2, 2),
+		CFrame.new(0, floor + 13, len / 2 + 0.6),
+		PAL.wood,
+		Enum.Material.Wood
+	)
+	gableRoof(
+		ctx,
+		CFrame.new(0, floor + 15, len / 2 + 6),
+		26,
+		10,
+		6,
+		1.5,
+		PAL.shingle,
+		Enum.Material.Wood,
+		PAL.plank
+	)
+
+	gableRoof(
+		ctx,
+		CFrame.new(0, floor + wallH + 0.7, 0),
+		w,
+		len,
+		rise,
+		3,
+		PAL.shingle,
+		Enum.Material.Wood,
+		PAL.plank
+	)
+	local smokeHole = block(
+		ctx,
+		Vector3.new(3, 2, 3),
+		CFrame.new(0, floor + wallH + rise + 1.8, -len / 4),
+		PAL.woodDark,
+		Enum.Material.Wood
+	)
+	addSmoke(smokeHole)
+
+	-- braseros de part et d'autre de l'entrée
+	for _, sx in { -1, 1 } do
+		local x = sx * 15
+		local z = len / 2 + 13
+		cylinder(ctx, 4, 2, upright(Vector3.new(x, 2, z)), PAL.stoneDark, Enum.Material.Slate)
+		cylinder(ctx, 1.2, 3.6, upright(Vector3.new(x, 4.4, z)), PAL.iron, Enum.Material.Metal)
+		flame(ctx, Vector3.new(x, 5.6, z), 4, 24)
+	end
+end
+
+function Kit.Forge(ctx: Ctx)
+	block(ctx, Vector3.new(26, 2, 22), CFrame.new(0, -0.5, 0), PAL.stoneDark, Enum.Material.Slate)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(1.6, 12, 1.6),
+				CFrame.new(sx * 11, 6.5, sz * 9),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+	end
+	block(ctx, Vector3.new(24, 1, 20), CFrame.new(0, 12.6, 0), PAL.woodDark, Enum.Material.Wood)
+	gableRoof(ctx, CFrame.new(0, 13, 0), 24, 20, 6, 2, PAL.shingle, Enum.Material.Wood, PAL.plank)
+	block(ctx, Vector3.new(24, 5, 1.6), CFrame.new(0, 3, -9.6), PAL.stone, Enum.Material.Cobblestone)
+
+	-- fourneau et cheminée
+	block(ctx, Vector3.new(9, 7, 8), CFrame.new(-6, 4, -5), PAL.stone, Enum.Material.Cobblestone)
+	local chimney = block(
+		ctx,
+		Vector3.new(3.5, 17, 3.5),
+		CFrame.new(-6, 13, -6.5),
+		PAL.stoneDark,
+		Enum.Material.Cobblestone
+	)
+	addSmoke(chimney)
+	local mouth =
+		block(ctx, Vector3.new(4, 2.6, 0.4), CFrame.new(-6, 3.4, -0.85), PAL.fireGlow, Enum.Material.Neon)
+	addLight(mouth, 24, 2.5)
+	local coals =
+		block(ctx, Vector3.new(4, 0.6, 4), CFrame.new(-6, 7.8, -5), PAL.fireGlow, Enum.Material.Neon)
+	addEmbers(coals, 6)
+
+	-- enclume
+	cylinder(ctx, 2.6, 2.4, upright(Vector3.new(4, 1.3, 1)), PAL.bark, Enum.Material.Wood)
+	block(ctx, Vector3.new(3.6, 1.2, 1.6), CFrame.new(4, 3.2, 1), PAL.iron, Enum.Material.Metal)
+	block(ctx, Vector3.new(1.4, 0.8, 1), CFrame.new(6.2, 3.4, 1), PAL.iron, Enum.Material.Metal)
+
+	-- râtelier d'armes
+	for _, x in { 6, 10 } do
+		block(ctx, Vector3.new(0.6, 6, 0.6), CFrame.new(x, 3, -8.2), PAL.woodDark, Enum.Material.Wood)
+	end
+	block(ctx, Vector3.new(5, 0.5, 0.5), CFrame.new(8, 5.2, -8.2), PAL.woodDark, Enum.Material.Wood)
+	for i = 0, 2 do
+		block(
+			ctx,
+			Vector3.new(0.3, 4.2, 0.7),
+			CFrame.new(6.8 + i * 1.2, 3.4, -7.8),
+			C(170, 170, 176),
+			Enum.Material.Metal
+		)
+	end
+
+	-- tonneau de trempe
+	cylinder(ctx, 3, 3, upright(Vector3.new(-1, 1.5, 4)), PAL.wood, Enum.Material.WoodPlanks)
+	local water =
+		cylinder(ctx, 0.2, 2.6, upright(Vector3.new(-1, 2.95, 4)), C(60, 110, 140), Enum.Material.Glass)
+	water.Transparency = 0.3
+end
+
+function Kit.Roost(ctx: Ctx)
+	for i = 0, 2 do
+		local a = rad(i * 120)
+		cylinder(
+			ctx,
+			16,
+			4.5,
+			upright(Vector3.new(math.sin(a) * 7, 8, math.cos(a) * 7)),
+			PAL.stone,
+			Enum.Material.Slate
+		)
+	end
+	cylinder(ctx, 1.6, 24, upright(Vector3.new(0, 16.8, 0)), PAL.wood, Enum.Material.WoodPlanks)
+	ellipsoid(ctx, Vector3.new(15, 3.5, 15), CFrame.new(0, 18.2, 0), PAL.straw, Enum.Material.Fabric)
+	local ladder = Instance.new("TrussPart")
+	finish(ladder, ctx, Vector3.new(2, 16, 2), CFrame.new(0, 8, 12.5), PAL.woodDark, Enum.Material.Wood)
+	-- abreuvoir à poissons
+	block(ctx, Vector3.new(7, 1.6, 3), CFrame.new(10, 0.8, 9), PAL.wood, Enum.Material.WoodPlanks)
+	for i = 0, 3 do
+		block(
+			ctx,
+			Vector3.new(0.8, 0.5, 2),
+			CFrame.new(8 + i * 1.3, 1.8, 9) * CFrame.Angles(0, rad(i * 25), 0),
+			C(200, 120, 70),
+			Enum.Material.SmoothPlastic
+		)
+	end
+end
+
+function Kit.Stall(ctx: Ctx, variant: number)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(0.8, 8, 0.8),
+				CFrame.new(sx * 5, 4, sz * 3.5),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+	end
+	block(ctx, Vector3.new(10, 3, 2.4), CFrame.new(0, 1.5, 2.6), PAL.wood, Enum.Material.WoodPlanks)
+	local stripe = if variant == 1 then PAL.red elseif variant == 2 then PAL.blue else PAL.green
+	for i = -1, 1 do
+		block(
+			ctx,
+			Vector3.new(3.5, 0.3, 8.6),
+			CFrame.new(i * 3.5, 8.2, 0) * CFrame.Angles(rad(-8), 0, 0),
+			if i == 0 then PAL.cloth else stripe,
+			Enum.Material.Fabric
+		)
+	end
+	if variant == 1 then
+		for i = 0, 4 do
+			block(
+				ctx,
+				Vector3.new(0.8, 0.5, 2.2),
+				CFrame.new(-3.5 + i * 1.7, 3.25, 2.6) * CFrame.Angles(0, rad(10 * i), 0),
+				C(176, 186, 196),
+				Enum.Material.SmoothPlastic
+			)
+		end
+	elseif variant == 2 then
+		for i = 0, 5 do
+			ball(
+				ctx,
+				0.9,
+				CFrame.new(-3 + i * 1.2, 3.45, 2.4 + (i % 2) * 0.6),
+				if i % 2 == 0 then C(180, 40, 36) else C(110, 160, 60),
+				Enum.Material.SmoothPlastic
+			)
+		end
+	else
+		for i = 0, 2 do
+			cylinder(
+				ctx,
+				2,
+				1.6,
+				upright(Vector3.new(-3 + i * 3, 4, 2.6)),
+				C(170, 96, 60),
+				Enum.Material.Slate
+			)
+		end
+	end
+	barrel(ctx, Vector3.new(-6.5, 0, 0))
+	crate(ctx, Vector3.new(6.5, 0, -1), 2.4, 20)
+end
+
+function Kit.Brazier(ctx: Ctx)
+	cylinder(ctx, 2.4, 8, upright(Vector3.new(0, 1.2, 0)), PAL.stoneDark, Enum.Material.Slate)
+	cylinder(ctx, 3.2, 3, upright(Vector3.new(0, 4, 0)), PAL.stone, Enum.Material.Cobblestone)
+	cylinder(ctx, 1.6, 6.5, upright(Vector3.new(0, 6.3, 0)), PAL.iron, Enum.Material.Metal)
+	local fire = flame(ctx, Vector3.new(0, 7.8, 0), 8, 42)
+	addEmbers(fire, 10)
+end
+
+function Kit.Watchtower(ctx: Ctx)
+	local h = 26
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(1.8, h, 1.8),
+				CFrame.new(sx * 5, h / 2, sz * 5),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+		-- croisillons
+		for _, s in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(0.7, 15, 0.7),
+				CFrame.new(sx * 5, h / 2, 0) * CFrame.Angles(s * rad(34), 0, 0),
+				PAL.wood,
+				Enum.Material.Wood
+			)
+			block(
+				ctx,
+				Vector3.new(0.7, 15, 0.7),
+				CFrame.new(0, h / 2, sx * 5) * CFrame.Angles(0, 0, s * rad(34)),
+				PAL.wood,
+				Enum.Material.Wood
+			)
+		end
+	end
+	block(ctx, Vector3.new(13, 1.2, 13), CFrame.new(0, h + 0.6, 0), PAL.plank, Enum.Material.WoodPlanks)
+	for _, s in { -1, 1 } do
+		block(
+			ctx,
+			Vector3.new(13, 0.6, 0.6),
+			CFrame.new(0, h + 3.4, s * 6.2),
+			PAL.woodDark,
+			Enum.Material.Wood
+		)
+		block(
+			ctx,
+			Vector3.new(0.6, 0.6, 13),
+			CFrame.new(s * 6.2, h + 3.4, 0),
+			PAL.woodDark,
+			Enum.Material.Wood
+		)
+		for _, t in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(0.8, 7, 0.8),
+				CFrame.new(s * 6, h + 4.7, t * 6),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+	end
+	gableRoof(ctx, CFrame.new(0, h + 8.2, 0), 13, 13, 5, 1.5, PAL.shingle, Enum.Material.Wood, PAL.plank)
+	cylinder(ctx, 1.2, 3.6, upright(Vector3.new(0, h + 1.8, 0)), PAL.iron, Enum.Material.Metal)
+	flame(ctx, Vector3.new(0, h + 3, 0), 4, 30)
+	local ladder = Instance.new("TrussPart")
+	finish(ladder, ctx, Vector3.new(2, h, 2), CFrame.new(0, h / 2, 7), PAL.woodDark, Enum.Material.Wood)
+end
+
+function Kit.Arena(ctx: Ctx)
+	local radius, segments, wallH = 58, 28, 10
+	local gateHalf = rad(16)
+	local segmentLength = 2 * math.pi * radius / segments + 0.8
+	for i = 0, segments - 1 do
+		local a = (i + 0.5) * 2 * math.pi / segments
+		local fromGate = math.abs(((a + math.pi) % (2 * math.pi)) - math.pi)
+		if fromGate > gateHalf then
+			local cf = CFrame.new(math.sin(a) * radius, 0, math.cos(a) * radius) * CFrame.Angles(0, a, 0)
+			block(
+				ctx,
+				Vector3.new(segmentLength, wallH, 4),
+				cf * CFrame.new(0, wallH / 2 - 1, 0),
+				PAL.stone,
+				Enum.Material.Cobblestone
+			)
+			block(
+				ctx,
+				Vector3.new(segmentLength, 1, 5),
+				cf * CFrame.new(0, wallH - 0.5, 0),
+				PAL.stoneDark,
+				Enum.Material.Slate
+			)
+		end
+	end
+	-- portail
+	for _, s in { -1, 1 } do
+		local a = s * gateHalf
+		block(
+			ctx,
+			Vector3.new(4, 17, 4),
+			CFrame.new(math.sin(a) * radius, 7.5, math.cos(a) * radius),
+			PAL.stoneDark,
+			Enum.Material.Slate
+		)
+	end
+	block(
+		ctx,
+		Vector3.new(2 * math.sin(gateHalf) * radius + 4, 2.4, 4),
+		CFrame.new(0, 16.5, math.cos(gateHalf) * radius),
+		PAL.woodDark,
+		Enum.Material.Wood
+	)
+	-- dôme de chaînes
+	local domeHeight, steps = 32, 10
+	for arc = 0, 3 do
+		local yaw = rad(arc * 45)
+		local previous: Vector3? = nil
+		for step = 0, steps do
+			local t = step / steps * math.pi
+			local point = CFrame.Angles(0, yaw, 0)
+				* Vector3.new(math.cos(t) * radius, wallH + math.sin(t) * domeHeight, 0)
+			if previous then
+				local mid = (previous + point) / 2
+				block(
+					ctx,
+					Vector3.new(0.6, 0.6, (point - previous).Magnitude + 0.4),
+					CFrame.lookAt(mid, point),
+					PAL.iron,
+					Enum.Material.Metal
+				)
+			end
+			previous = point
+		end
+	end
+	-- torches
+	for i = 0, 5 do
+		local a = rad(30 + i * 60)
+		local position = Vector3.new(math.sin(a) * (radius - 1), wallH + 1.5, math.cos(a) * (radius - 1))
+		block(ctx, Vector3.new(0.8, 3, 0.8), CFrame.new(position), PAL.woodDark, Enum.Material.Wood)
+		flame(ctx, position + Vector3.new(0, 2, 0), 2.5, 22)
+	end
+	-- mannequins d'entraînement
+	for _, x in { -14, 14 } do
+		block(ctx, Vector3.new(1, 7, 1), CFrame.new(x, 3.5, -10), PAL.wood, Enum.Material.Wood)
+		block(ctx, Vector3.new(6, 0.8, 0.8), CFrame.new(x, 5.5, -10), PAL.wood, Enum.Material.Wood)
+		ellipsoid(ctx, Vector3.new(3, 3.6, 3), CFrame.new(x, 7.6, -10), PAL.straw, Enum.Material.Fabric)
+	end
+end
+
+function Kit.Dock(ctx: Ctx)
+	local top = 3.5
+	block(ctx, Vector3.new(10, 1, 92), CFrame.new(0, top - 0.5, 44), PAL.plank, Enum.Material.WoodPlanks)
+	block(ctx, Vector3.new(34, 1, 12), CFrame.new(0, top - 0.5, 86), PAL.plank, Enum.Material.WoodPlanks)
+	for z = 6, 80, 15 do
+		for _, s in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(1.6, 22, 1.6),
+				CFrame.new(s * 5.6, top - 11, z),
+				PAL.woodDark,
+				Enum.Material.Wood
+			)
+		end
+	end
+	for _, x in { -16, -6, 6, 16 } do
+		block(ctx, Vector3.new(1.6, 22, 1.6), CFrame.new(x, top - 11, 92.5), PAL.woodDark, Enum.Material.Wood)
+		cylinder(ctx, 1.6, 1.4, upright(Vector3.new(x, top + 0.8, 92.5)), PAL.iron, Enum.Material.Metal)
+	end
+	crate(ctx, Vector3.new(-12, top, 84), 3, 10)
+	crate(ctx, Vector3.new(-12, top + 3, 84), 2.2, 35)
+	barrel(ctx, Vector3.new(12, top, 83))
+	barrel(ctx, Vector3.new(13.5, top, 86))
+	cylinder(ctx, 0.8, 3, upright(Vector3.new(3, top + 0.4, 60)), C(150, 126, 90), Enum.Material.Fabric)
+	for _, z in { 20, 50, 80 } do
+		block(ctx, Vector3.new(0.8, 7, 0.8), CFrame.new(-4.6, top + 3.5, z), PAL.woodDark, Enum.Material.Wood)
+		local lamp = block(
+			ctx,
+			Vector3.new(1, 1.3, 1),
+			CFrame.new(-4.6, top + 7.4, z),
+			PAL.fireGlow,
+			Enum.Material.Neon
+		)
+		addLight(lamp, 18, 1.6)
+	end
+end
+
+function Kit.Longship(ctx: Ctx)
+	-- coque
+	block(ctx, Vector3.new(2, 2, 40), CFrame.new(0, -0.6, 0), PAL.woodDark, Enum.Material.Wood)
+	block(ctx, Vector3.new(8.4, 0.8, 24), CFrame.new(0, 0.4, 0), PAL.wood, Enum.Material.WoodPlanks)
+	local hullYaw = math.atan2(4, 10)
+	for _, side in { -1, 1 } do
+		block(ctx, Vector3.new(1, 4, 24), CFrame.new(side * 4.6, 1.8, 0), PAL.wood, Enum.Material.WoodPlanks)
+		block(
+			ctx,
+			Vector3.new(1, 4, 11.4),
+			CFrame.new(side * 2.6, 2, 17) * CFrame.Angles(0, -side * hullYaw, 0),
+			PAL.wood,
+			Enum.Material.WoodPlanks
+		)
+		block(
+			ctx,
+			Vector3.new(1, 4, 11.4),
+			CFrame.new(side * 2.6, 2, -17) * CFrame.Angles(0, side * hullYaw, 0),
+			PAL.wood,
+			Enum.Material.WoodPlanks
+		)
+		block(
+			ctx,
+			Vector3.new(1.2, 0.6, 24.5),
+			CFrame.new(side * 4.6, 4, 0),
+			PAL.woodDark,
+			Enum.Material.Wood
+		)
+		for i = 0, 4 do
+			shield(
+				ctx,
+				CFrame.new(side * 5.3, 3.4, -10 + i * 5)
+					* CFrame.Angles(0, if side > 0 then 0 else rad(180), 0),
+				3.2,
+				i + (if side > 0 then 1 else 3)
+			)
+		end
+	end
+	-- proue (tête de serpent) et poupe
+	for _, endSide in { -1, 1 } do
+		block(
+			ctx,
+			Vector3.new(1.2, 5, 2.4),
+			CFrame.new(0, 3.4, endSide * 22) * CFrame.Angles(endSide * rad(18), 0, 0),
+			PAL.woodDark,
+			Enum.Material.Wood
+		)
+		block(
+			ctx,
+			Vector3.new(1.2, 4, 2),
+			CFrame.new(0, 7.4, endSide * 23.4) * CFrame.Angles(endSide * rad(-10), 0, 0),
+			PAL.woodDark,
+			Enum.Material.Wood
+		)
+	end
+	block(ctx, Vector3.new(1.6, 2.2, 4), CFrame.new(0, 9.6, 24.4), PAL.woodDark, Enum.Material.Wood)
+	wedge(
+		ctx,
+		Vector3.new(1.6, 1.4, 2),
+		CFrame.new(0, 11.3, 23.6) * CFrame.Angles(0, rad(180), 0),
+		PAL.red,
+		Enum.Material.Wood
+	)
+	for _, s in { -1, 1 } do
+		block(ctx, Vector3.new(0.2, 0.5, 0.5), CFrame.new(s * 0.85, 10, 25.4), PAL.ochre, Enum.Material.Neon)
+	end
+	-- mât et voile rayée
+	cylinder(ctx, 24, 1.2, upright(Vector3.new(0, 12.5, 2)), PAL.woodDark, Enum.Material.Wood)
+	cylinder(ctx, 18, 0.8, CFrame.new(0, 22, 2.6), PAL.woodDark, Enum.Material.Wood)
+	block(ctx, Vector3.new(16, 13, 0.3), CFrame.new(0, 15, 2.8), PAL.cloth, Enum.Material.Fabric)
+	for _, x in { -5.3, 0, 5.3 } do
+		block(ctx, Vector3.new(2.6, 13, 0.35), CFrame.new(x, 15, 2.8), PAL.red, Enum.Material.Fabric)
+	end
+end
+
+function Kit.Sheep(ctx: Ctx): BasePart
+	local body = ellipsoid(
+		ctx,
+		Vector3.new(4.2, 3.4, 5.2),
+		CFrame.new(0, 3, 0),
+		C(240, 236, 228),
+		Enum.Material.Fabric
+	)
+	body.CanCollide = true
+	body.Name = "Body"
+	ellipsoid(ctx, Vector3.new(3, 1.6, 3.6), CFrame.new(0, 4.6, -0.2), C(248, 244, 236), Enum.Material.Fabric)
+	block(ctx, Vector3.new(1.6, 1.8, 2), CFrame.new(0, 3.7, 2.9), PAL.black, Enum.Material.SmoothPlastic)
+	for _, s in { -1, 1 } do
+		block(
+			ctx,
+			Vector3.new(0.9, 0.3, 0.5),
+			CFrame.new(s * 1.1, 4.2, 2.6),
+			PAL.black,
+			Enum.Material.SmoothPlastic
+		)
+		block(
+			ctx,
+			Vector3.new(0.25, 0.25, 0.1),
+			CFrame.new(s * 0.45, 4.1, 3.92),
+			C(255, 255, 255),
+			Enum.Material.SmoothPlastic
+		)
+		for _, t in { -1, 1 } do
+			block(
+				ctx,
+				Vector3.new(0.7, 1.8, 0.7),
+				CFrame.new(s * 1.1, 0.9, t * 1.5),
+				PAL.black,
+				Enum.Material.SmoothPlastic
+			)
+		end
+	end
+	return body
+end
+
+---------------------------------------------------------------------------------------------------
+-- Nature
+---------------------------------------------------------------------------------------------------
+
+function Kit.Pine(ctx: Ctx, scale: number, shade: number)
+	local trunk = 14 * scale
+	cylinder(ctx, trunk, 1.6 * scale, upright(Vector3.new(0, trunk / 2, 0)), PAL.bark, Enum.Material.Wood)
+	local color = PAL.pineDark:Lerp(PAL.pine, shade)
+	local tiers = {
+		{ y = 0.45, w = 11, h = 8 },
+		{ y = 0.75, w = 8, h = 7 },
+		{ y = 1.02, w = 5, h = 6 },
+	}
+	for _, tier in tiers do
+		ellipsoid(
+			ctx,
+			Vector3.new(tier.w * scale, tier.h * scale, tier.w * scale),
+			CFrame.new(0, trunk * tier.y + tier.h * scale * 0.3, 0),
+			color,
+			Enum.Material.Grass
+		)
+	end
+end
+
+function Kit.Broadleaf(ctx: Ctx, scale: number, autumn: boolean)
+	local trunk = 10 * scale
+	cylinder(ctx, trunk, 1.8 * scale, upright(Vector3.new(0, trunk / 2, 0)), PAL.bark, Enum.Material.Wood)
+	local color = if autumn then PAL.autumn else PAL.leaf
+	ellipsoid(
+		ctx,
+		Vector3.new(12, 9, 12) * scale,
+		CFrame.new(0, trunk + 2 * scale, 0),
+		color,
+		Enum.Material.Grass
+	)
+	ellipsoid(
+		ctx,
+		Vector3.new(8, 7, 8) * scale,
+		CFrame.new(3 * scale, trunk + 5 * scale, 1 * scale),
+		color:Lerp(PAL.pine, 0.15),
+		Enum.Material.Grass
+	)
+end
+
+function Kit.Rock(ctx: Ctx, size: number, yaw: number)
+	local part = block(
+		ctx,
+		Vector3.new(size, size * 0.65, size * 0.85),
+		CFrame.new(0, size * 0.2, 0) * CFrame.Angles(rad(8), rad(yaw), rad(-6)),
+		PAL.rock,
+		Enum.Material.Rock
+	)
+	return part
+end
+
+return Kit
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="38">
+          <Properties>
+            <string name="Name">TerrainWriter</string>
+            <string name="Source"><![CDATA[--!strict
+-- Écrit le relief de l'île dans le Terrain Roblox (voxels de 4 studs), par morceaux de 256 studs,
+-- puis entoure l'île d'océan. Appelé une seule fois au démarrage du serveur.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Halvik = require(Shared.World.Halvik)
+local HeightmapModule = require(Shared.World.Heightmap)
+
+type Heightmap = HeightmapModule.Heightmap
+
+local RES = 4
+local CHUNK = 256
+local COLUMNS = CHUNK // RES
+local Y_MIN = -40
+local DEEP_ROCK = 6 -- sous la surface, les falaises montrent de la roche
+
+local MATERIALS: { [string]: Enum.Material } = {
+	Air = Enum.Material.Air,
+	Water = Enum.Material.Water,
+	Grass = Enum.Material.Grass,
+	LeafyGrass = Enum.Material.LeafyGrass,
+	Rock = Enum.Material.Rock,
+	Slate = Enum.Material.Slate,
+	Sand = Enum.Material.Sand,
+	Mud = Enum.Material.Mud,
+	Ground = Enum.Material.Ground,
+	Cobblestone = Enum.Material.Cobblestone,
+}
+
+local TerrainWriter = {}
+
+local function writeChunk(terrain: Terrain, map: Heightmap, x0: number, z0: number)
+	-- hauteurs aux centres des colonnes (+1 rangée pour calculer la pente)
+	local heights: { { number } } = table.create(COLUMNS + 1)
+	local maxHeight = -math.huge
+	for i = 1, COLUMNS + 1 do
+		local row: { number } = table.create(COLUMNS + 1)
+		local x = x0 + (i - 1) * RES + RES / 2
+		for k = 1, COLUMNS + 1 do
+			local h = map.height(x, z0 + (k - 1) * RES + RES / 2)
+			row[k] = h
+			if h > maxHeight then
+				maxHeight = h
+			end
+		end
+		heights[i] = row
+	end
+
+	local yTop = math.ceil((math.max(maxHeight, Halvik.SEA_LEVEL) + RES) / RES) * RES
+	local layers = (yTop - Y_MIN) // RES
+
+	local materials: { { { Enum.Material } } } = table.create(COLUMNS)
+	local occupancy: { { { number } } } = table.create(COLUMNS)
+	for i = 1, COLUMNS do
+		local matX: { { Enum.Material } } = table.create(layers)
+		local occX: { { number } } = table.create(layers)
+		for j = 1, layers do
+			matX[j] = table.create(COLUMNS)
+			occX[j] = table.create(COLUMNS)
+		end
+		materials[i] = matX
+		occupancy[i] = occX
+
+		local x = x0 + (i - 1) * RES + RES / 2
+		for k = 1, COLUMNS do
+			local z = z0 + (k - 1) * RES + RES / 2
+			local h = heights[i][k]
+			local slope = math.max(math.abs(heights[i + 1][k] - h), math.abs(heights[i][k + 1] - h)) / RES
+			local surface = MATERIALS[map.material(x, z, h, slope)] or Enum.Material.Grass
+			local deep = if h > Halvik.SEA_LEVEL then Enum.Material.Rock else surface
+
+			for j = 1, layers do
+				local bottom = Y_MIN + (j - 1) * RES
+				local top = bottom + RES
+				local material: Enum.Material
+				local fill: number
+				if top <= h then
+					material = if h - top > DEEP_ROCK then deep else surface
+					fill = 1
+				elseif bottom < h then
+					material = surface
+					-- sous l'eau, on remplit entièrement (pas de trou entre le sol et l'eau)
+					fill = if top <= Halvik.SEA_LEVEL then 1 else math.max((h - bottom) / RES, 0.08)
+				elseif top <= Halvik.SEA_LEVEL then
+					material = Enum.Material.Water
+					fill = 1
+				else
+					material = Enum.Material.Air
+					fill = 0
+				end
+				matX[j][k] = material
+				occX[j][k] = fill
+			end
+		end
+	end
+
+	local region = Region3.new(Vector3.new(x0, Y_MIN, z0), Vector3.new(x0 + CHUNK, yTop, z0 + CHUNK))
+	terrain:WriteVoxels(region, RES, materials, occupancy)
+end
+
+-- Océan simple (eau + fond de sable) entre la zone détaillée et OCEAN_HALF.
+local function fillOcean(terrain: Terrain)
+	local inner, outer = Halvik.TERRAIN_HALF, Halvik.OCEAN_HALF
+	local depth = 12
+	local block = 512
+	for x = -outer, outer - block, block do
+		for z = -outer, outer - block, block do
+			local insideDetailed = x >= -inner and x + block <= inner and z >= -inner and z + block <= inner
+			if not insideDetailed then
+				local center = Vector3.new(x + block / 2, 0, z + block / 2)
+				terrain:FillBlock(
+					CFrame.new(center - Vector3.new(0, depth / 2, 0)),
+					Vector3.new(block, depth, block),
+					Enum.Material.Water
+				)
+				terrain:FillBlock(
+					CFrame.new(center - Vector3.new(0, depth + 4, 0)),
+					Vector3.new(block, 8, block),
+					Enum.Material.Sand
+				)
+			end
+		end
+		task.wait()
+	end
+end
+
+function TerrainWriter.build(terrain: Terrain, map: Heightmap)
+	local half = Halvik.TERRAIN_HALF
+	for x0 = -half, half - CHUNK, CHUNK do
+		for z0 = -half, half - CHUNK, CHUNK do
+			writeChunk(terrain, map, x0, z0)
+			task.wait() -- laisse respirer le serveur entre deux morceaux
+		end
+	end
+	fillOcean(terrain)
+end
+
+return TerrainWriter
+]]></string>
+          </Properties>
+        </Item>
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="20">
+  <Item class="StarterPlayer" referent="39">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="21">
+    <Item class="StarterPlayerScripts" referent="40">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="22">
+      <Item class="LocalScript" referent="41">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[--!strict
@@ -1050,107 +3632,1414 @@ end
 print("[Client] démarré")
 ]]></string>
         </Properties>
-        <Item class="Folder" referent="23">
+        <Item class="Folder" referent="42">
           <Properties>
             <string name="Name">Controllers</string>
           </Properties>
-          <Item class="ModuleScript" referent="24">
+          <Item class="ModuleScript" referent="43">
             <Properties>
-              <string name="Name">StatusHud</string>
+              <string name="Name">AudioController</string>
               <string name="Source"><![CDATA[--!strict
--- Panneau de diagnostic de la Phase 0 : prouve que client, serveur, remotes et sauvegarde
--- fonctionnent ensemble. Il sera remplacé par la vraie interface en Phase 1.
+-- Musique et ambiance. Les identifiants de sons sont dans Config.AUDIO (vides = silence).
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local ProfileState = require(script.Parent.ProfileState)
+
+export type Scene = "menu" | "village"
+
+local AudioController = {}
+
+local musicGroup: SoundGroup? = nil
+local sfxGroup: SoundGroup? = nil
+local music: Sound? = nil
+local scene: Scene? = nil
+
+local function applyVolumes()
+	local view = ProfileState.get()
+	if musicGroup then
+		musicGroup.Volume = if view then view.settings.music else 0.8
+	end
+	if sfxGroup then
+		sfxGroup.Volume = if view then view.settings.sfx else 1
+	end
+end
+
+function AudioController.getSfxGroup(): SoundGroup?
+	return sfxGroup
+end
+
+function AudioController.setScene(newScene: Scene)
+	if scene == newScene then
+		return
+	end
+	scene = newScene
+	local sound = music
+	if sound == nil then
+		return
+	end
+	local id = if newScene == "menu" then Config.AUDIO.MENU_MUSIC else Config.AUDIO.VILLAGE_MUSIC
+	if id == "" then
+		sound:Stop()
+		return
+	end
+	sound.SoundId = id
+	sound.Volume = 0
+	sound:Play()
+	TweenService:Create(sound, TweenInfo.new(2.5), { Volume = 0.5 }):Play()
+end
+
+function AudioController.init()
+	local mg = Instance.new("SoundGroup")
+	mg.Name = "Music"
+	mg.Parent = SoundService
+	local sg = Instance.new("SoundGroup")
+	sg.Name = "Sfx"
+	sg.Parent = SoundService
+	musicGroup, sfxGroup = mg, sg
+
+	local sound = Instance.new("Sound")
+	sound.Name = "Music"
+	sound.Looped = true
+	sound.SoundGroup = mg
+	sound.Parent = SoundService
+	music = sound
+	applyVolumes()
+end
+
+function AudioController.start()
+	ProfileState.Changed:Connect(applyVolumes)
+	AudioController.setScene("menu")
+end
+
+return AudioController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="44">
+            <Properties>
+              <string name="Name">GameHud</string>
+              <string name="Source"><![CDATA[--!strict
+-- Interface en jeu (après le menu) : bouton Réglages, message d'accueil,
+-- et traduction des textes des interactions (ProximityPrompt) dans la langue du joueur.
+
+local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Strings = require(Shared.Strings)
+local SettingsPanel = require(script.Parent.SettingsPanel)
+local Toast = require(script.Parent.Toast)
+local Ui = require(script.Parent.Parent.Lib.Ui)
+
+local GameHud = {}
+
+local gui: ScreenGui? = nil
+
+local function localizePrompt(prompt: ProximityPrompt)
+	local actionKey = prompt:GetAttribute("ActionKey")
+	if type(actionKey) == "string" then
+		prompt.ActionText = Strings.get(actionKey)
+	end
+	local objectKey = prompt:GetAttribute("ObjectKey")
+	if type(objectKey) == "string" then
+		prompt.ObjectText = Strings.get(objectKey)
+	end
+end
+
+function GameHud.show()
+	local g = gui
+	if g then
+		g.Enabled = true
+	end
+	Toast.show(Strings.get("hud.hint"), 7)
+end
+
+function GameHud.init()
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "Hud"
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = 20
+	screen.Enabled = false
+
+	local button = Ui.button(screen, "HudSettings", Strings.get("hud.settings"), 18)
+	button.AnchorPoint = Vector2.new(1, 0)
+	button.Position = UDim2.new(1, -12, 0, 12)
+	button.Size = UDim2.fromOffset(130, 40)
+	Ui.stroke(button, Ui.COLORS.gold, 1, 0.5)
+	button.Activated:Connect(SettingsPanel.open)
+	Ui.autoScale(screen)
+
+	gui = screen
+	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
+
+function GameHud.start()
+	ProximityPromptService.PromptShown:Connect(localizePrompt)
+end
+
+return GameHud
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="45">
+            <Properties>
+              <string name="Name">MainMenu</string>
+              <string name="Source"><![CDATA[--!strict
+-- Menu d'entrée cinématique : la caméra suit un dragon qui survole Halvik en boucle,
+-- avec le titre et les boutons Jouer / Dragons / Boutique / Paramètres.
+-- « Jouer » : le serveur fait apparaître le personnage, puis plongée + carton-titre (Lib/Intro).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterGui = game:GetService("StarterGui")
+local Lighting = game:GetService("Lighting")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared.Config)
+local Net = require(Shared.Net)
+local Strings = require(Shared.Strings)
+local Spline = require(Shared.Util.Spline)
+local HeightmapModule = require(Shared.World.Heightmap)
+
+local Lib = script.Parent.Parent.Lib
+local Intro = require(Lib.Intro)
+local MenuDragon = require(Lib.MenuDragon)
+local Ui = require(Lib.Ui)
+
+local AudioController = require(script.Parent.AudioController)
+local GameHud = require(script.Parent.GameHud)
+local SettingsPanel = require(script.Parent.SettingsPanel)
+local Toast = require(script.Parent.Toast)
+
+local SPAWN_TIMEOUT = 12
+local CAMERA_CLEARANCE = 14
+
+local MainMenu = {}
+
+local player = Players.LocalPlayer
+local menuGui: ScreenGui? = nil
+local canvas: CanvasGroup? = nil
+local frameConnection: RBXScriptConnection? = nil
+local dragon: MenuDragon.MenuDragon? = nil
+local playing = false
+
+local function setCoreGui(inGame: boolean)
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, false)
+		if inGame then
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, true)
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, true)
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.EmotesMenu, true)
+			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, true)
+		end
+	end)
+end
+
+local function depthOfField(): DepthOfFieldEffect?
+	local effect = Lighting:FindFirstChildOfClass("DepthOfFieldEffect")
+	return effect
+end
+
+---------------------------------------------------------------------------------------------------
+-- Interface
+---------------------------------------------------------------------------------------------------
+
+local function menuButton(
+	parent: Instance,
+	name: string,
+	text: string,
+	order: number,
+	primary: boolean
+): TextButton
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.LayoutOrder = order
+	button.AutoButtonColor = false
+	button.BackgroundTransparency = 1
+	button.Size = UDim2.fromOffset(340, if primary then 64 else 46)
+	button.Font = Ui.BODY_FONT
+	button.Text = text
+	button.TextSize = if primary then 46 else 30
+	button.TextColor3 = if primary then Ui.COLORS.gold else Ui.COLORS.text
+	button.TextTransparency = if primary then 0 else 0.12
+	button.TextXAlignment = Enum.TextXAlignment.Left
+	button.Parent = parent
+
+	local underline = Instance.new("Frame")
+	underline.Name = "Underline"
+	underline.BorderSizePixel = 0
+	underline.BackgroundColor3 = Ui.COLORS.gold
+	underline.AnchorPoint = Vector2.new(0, 1)
+	underline.Position = UDim2.fromScale(0, 1)
+	underline.Size = UDim2.fromOffset(0, 2)
+	underline.Parent = button
+
+	button.MouseEnter:Connect(function()
+		Ui.tween(underline, 0.2, { Size = UDim2.new(0.55, 0, 0, 2) })
+		Ui.tween(button, 0.2, { TextTransparency = 0 })
+	end)
+	button.MouseLeave:Connect(function()
+		Ui.tween(underline, 0.25, { Size = UDim2.fromOffset(0, 2) })
+		Ui.tween(button, 0.25, { TextTransparency = if primary then 0 else 0.12 })
+	end)
+	return button
+end
+
+local function buildUi(): (ScreenGui, CanvasGroup)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MainMenu"
+	gui.IgnoreGuiInset = true
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 10
+
+	local group = Instance.new("CanvasGroup")
+	group.Name = "Canvas"
+	group.BackgroundTransparency = 1
+	group.Size = UDim2.fromScale(1, 1)
+	group.GroupTransparency = 1
+	group.Parent = gui
+
+	-- voile sombre à gauche pour la lisibilité
+	local shade = Instance.new("Frame")
+	shade.Name = "Shade"
+	shade.BorderSizePixel = 0
+	shade.BackgroundColor3 = Color3.fromRGB(8, 8, 14)
+	shade.Size = UDim2.fromScale(0.62, 1)
+	shade.Parent = group
+	local gradient = Instance.new("UIGradient")
+	gradient.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.25),
+		NumberSequenceKeypoint.new(0.6, 0.75),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	gradient.Parent = shade
+
+	local column = Instance.new("Frame")
+	column.Name = "Column"
+	column.BackgroundTransparency = 1
+	column.AnchorPoint = Vector2.new(0, 0.5)
+	column.Position = UDim2.new(0, 70, 0.5, 0)
+	column.Size = UDim2.fromOffset(520, 560)
+	column.Parent = group
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 8)
+	layout.Parent = column
+
+	local title =
+		Ui.label(column, string.upper(Config.GAME_NAME), Ui.TITLE_FONT, 104, Color3.fromRGB(255, 255, 255))
+	title.Name = "Title"
+	title.LayoutOrder = 1
+	title.Size = UDim2.new(1, 0, 0, 112)
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	local titleGradient = Instance.new("UIGradient")
+	titleGradient.Rotation = 90
+	titleGradient.Color = ColorSequence.new(Color3.fromRGB(255, 226, 150), Color3.fromRGB(196, 120, 52))
+	titleGradient.Parent = title
+	Ui.stroke(title, Color3.fromRGB(36, 20, 10), 2, 0.2)
+
+	local subtitle = Ui.label(column, Strings.get("menu.subtitle"), Ui.BODY_FONT, 28, Ui.COLORS.muted)
+	subtitle.Name = "Subtitle"
+	subtitle.LayoutOrder = 2
+	subtitle.TextXAlignment = Enum.TextXAlignment.Left
+
+	local spacer = Instance.new("Frame")
+	spacer.BackgroundTransparency = 1
+	spacer.Size = UDim2.fromOffset(10, 40)
+	spacer.LayoutOrder = 3
+	spacer.Parent = column
+
+	local play = menuButton(column, "Play", Strings.get("menu.play"), 4, true)
+	local dragons = menuButton(column, "Dragons", Strings.get("menu.dragons"), 5, false)
+	local shop = menuButton(column, "Shop", Strings.get("menu.shop"), 6, false)
+	local settings = menuButton(column, "SettingsButton", Strings.get("menu.settings"), 7, false)
+
+	local version = Ui.label(group, Strings.get("menu.version"), Ui.UI_FONT, 14, Ui.COLORS.muted)
+	version.Name = "Version"
+	version.AnchorPoint = Vector2.new(1, 1)
+	version.Position = UDim2.new(1, -16, 1, -10)
+	version.Size = UDim2.fromOffset(360, 20)
+	version.TextXAlignment = Enum.TextXAlignment.Right
+
+	Ui.autoScale(gui)
+
+	play.Activated:Connect(function()
+		task.spawn(MainMenu.play)
+	end)
+	dragons.Activated:Connect(function()
+		Toast.show(Strings.get("toast.dragons"))
+	end)
+	shop.Activated:Connect(function()
+		Toast.show(Strings.get("toast.shop"))
+	end)
+	settings.Activated:Connect(SettingsPanel.open)
+
+	gui.Parent = player:WaitForChild("PlayerGui")
+	return gui, group
+end
+
+---------------------------------------------------------------------------------------------------
+-- Vol du dragon et caméra
+---------------------------------------------------------------------------------------------------
+
+local function startFlight(camera: Camera)
+	local path = Spline.loop(Config.MENU_PATH)
+	local map = HeightmapModule.new()
+	local menuDragon = MenuDragon.new(workspace)
+	dragon = menuDragon
+
+	local distance = 0
+	local clock = 0
+	local bank = 0
+	local _, previousDirection = path.sample(0)
+	local cameraCf: CFrame? = nil
+
+	frameConnection = RunService.RenderStepped:Connect(function(dt: number)
+		dt = math.min(dt, 0.1)
+		clock += dt
+		distance += Config.MENU_DRAGON_SPEED * dt
+		local position, direction = path.sample(distance)
+
+		-- inclinaison dans les virages, battements plus forts en montée
+		local turn = previousDirection:Cross(direction).Y / math.max(dt, 1e-3)
+		previousDirection = direction
+		bank += (math.clamp(-turn * 0.9, -0.65, 0.65) - bank) * math.min(dt * 2, 1)
+		local flap = math.clamp(0.4 + direction.Y * 4, 0.15, 1)
+		local root = CFrame.lookAt(position, position + direction) * CFrame.Angles(0, 0, bank)
+		menuDragon.update(root, clock, flap)
+
+		-- caméra derrière le dragon, légèrement décalée, toujours au-dessus du sol
+		local flat = Vector3.new(direction.X, 0, direction.Z)
+		flat = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.new(0, 0, -1)
+		local right = flat:Cross(Vector3.yAxis)
+		local wanted = position - flat * 36 + Vector3.new(0, 9, 0) + right * math.sin(clock * 0.13) * 16
+		local floor = math.max(map.height(wanted.X, wanted.Z), 0) + CAMERA_CLEARANCE
+		if wanted.Y < floor then
+			wanted = Vector3.new(wanted.X, floor, wanted.Z)
+		end
+		local target = CFrame.lookAt(wanted, position + direction * 10)
+		local current = cameraCf or target
+		current = current:Lerp(target, 1 - math.exp(-dt * 3))
+		cameraCf = current
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = current
+		camera.FieldOfView = 68
+
+		local dof = depthOfField()
+		if dof and dof.Enabled then
+			dof.FocusDistance = (current.Position - position).Magnitude
+			dof.InFocusRadius = 24
+			dof.FarIntensity = 0.35
+		end
+	end)
+end
+
+local function stopFlight()
+	local connection = frameConnection
+	if connection then
+		connection:Disconnect()
+		frameConnection = nil
+	end
+	local d = dragon
+	if d then
+		d.destroy()
+		dragon = nil
+	end
+	local dof = depthOfField()
+	if dof then
+		dof.FocusDistance = 80
+		dof.InFocusRadius = 140
+		dof.FarIntensity = 0.12
+	end
+end
+
+local function waitForCharacter(timeout: number): Model?
+	local deadline = os.clock() + timeout
+	while os.clock() < deadline do
+		local character = player.Character
+		if character and character:FindFirstChild("HumanoidRootPart") then
+			return character
+		end
+		task.wait(0.1)
+	end
+	return nil
+end
+
+---------------------------------------------------------------------------------------------------
+-- API
+---------------------------------------------------------------------------------------------------
+
+function MainMenu.play()
+	local group = canvas
+	if playing or group == nil then
+		return
+	end
+	if workspace:GetAttribute("WorldReady") ~= true then
+		Toast.show(Strings.get("toast.worldLoading"))
+		return
+	end
+	playing = true
+	SettingsPanel.close()
+	Ui.tween(group, 0.6, { GroupTransparency = 1 })
+	Net.send("RequestSpawn")
+
+	local character = waitForCharacter(SPAWN_TIMEOUT)
+	if character == nil then
+		Toast.show(Strings.get("toast.spawnFailed"))
+		Ui.tween(group, 0.6, { GroupTransparency = 0 })
+		playing = false
+		return
+	end
+
+	local camera = workspace.CurrentCamera
+	stopFlight()
+	AudioController.setScene("village")
+	Intro.play(camera, character)
+
+	camera.CameraType = Enum.CameraType.Custom
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		camera.CameraSubject = humanoid
+	end
+	setCoreGui(true)
+	local gui = menuGui
+	if gui then
+		gui:Destroy()
+		menuGui = nil
+		canvas = nil
+	end
+	player:SetAttribute("InGame", true)
+	GameHud.show()
+end
+
+function MainMenu.init()
+	setCoreGui(false)
+	local gui, group = buildUi()
+	menuGui, canvas = gui, group
+end
+
+function MainMenu.start()
+	local camera = workspace.CurrentCamera
+	startFlight(camera)
+
+	-- le menu apparaît quand le monde est prêt (l'écran de chargement attend MenuReady)
+	if workspace:GetAttribute("WorldReady") ~= true then
+		workspace:GetAttributeChangedSignal("WorldReady"):Wait()
+	end
+	task.wait(0.5)
+	player:SetAttribute("MenuReady", true)
+	local group = canvas
+	if group then
+		Ui.tween(group, 1.2, { GroupTransparency = 0 })
+	end
+end
+
+return MainMenu
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="46">
+            <Properties>
+              <string name="Name">ProfileState</string>
+              <string name="Source"><![CDATA[--!strict
+-- Ce que le client sait de son profil (vue envoyée par le serveur). Les autres controllers
+-- lisent ProfileState.get() et écoutent ProfileState.Changed.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Net = require(Shared.Net)
+local Signal = require(Shared.Util.Signal)
+local Types = require(Shared.Types)
+
+local ProfileState = {}
+
+ProfileState.Changed = Signal.new() :: Signal.Signal<Types.ProfileView>
+
+local current: Types.ProfileView? = nil
+
+function ProfileState.get(): Types.ProfileView?
+	return current
+end
+
+-- Mise à jour immédiate côté client (le serveur valide et enregistre de son côté).
+function ProfileState.setLocalSetting(key: string, value: any)
+	local view = current
+	if view then
+		(view.settings :: any)[key] = value
+		ProfileState.Changed:Fire(view)
+	end
+end
+
+function ProfileState.start()
+	Net.onClient("ProfileView", function(view: Types.ProfileView)
+		current = view
+		ProfileState.Changed:Fire(view)
+	end)
+	Net.send("ClientReady")
+end
+
+return ProfileState
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="47">
+            <Properties>
+              <string name="Name">QualityManager</string>
+              <string name="Source"><![CDATA[--!strict
+-- Qualité graphique : « auto » choisit selon l'appareil (mobile = bas) puis baisse d'un cran
+-- si le jeu tourne lentement. Le joueur peut forcer Bas / Moyen / Élevé dans les paramètres.
+
+local Lighting = game:GetService("Lighting")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Signal = require(Shared.Util.Signal)
+local ProfileState = require(script.Parent.ProfileState)
+
+export type Level = "low" | "medium" | "high"
+
+local SAMPLE_SECONDS = 5
+local LOW_FPS = 32
+
+local QualityManager = {}
+
+QualityManager.Changed = Signal.new() :: Signal.Signal<Level>
+
+local level: Level = "high"
+local autoLevel: Level = "high"
+
+local function isMobile(): boolean
+	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+end
+
+local function setting(): string
+	local view = ProfileState.get()
+	return if view then view.settings.graphics else "auto"
+end
+
+local function wanted(): Level
+	local s = setting()
+	if s == "low" or s == "medium" or s == "high" then
+		return s
+	end
+	return autoLevel
+end
+
+local function setEffect(className: string, enabled: boolean)
+	for _, child in Lighting:GetChildren() do
+		if child.ClassName == className then
+			(child :: any).Enabled = enabled
+		end
+	end
+end
+
+local function apply()
+	local new = wanted()
+	setEffect("BloomEffect", new ~= "low")
+	setEffect("SunRaysEffect", new == "high")
+	setEffect("DepthOfFieldEffect", new == "high")
+	Lighting.GlobalShadows = new ~= "low"
+	if new ~= level then
+		level = new
+		QualityManager.Changed:Fire(new)
+	end
+end
+
+function QualityManager.getLevel(): Level
+	return level
+end
+
+function QualityManager.init()
+	autoLevel = if isMobile() then "low" else "high"
+	level = autoLevel
+end
+
+function QualityManager.start()
+	apply()
+	ProfileState.Changed:Connect(apply)
+
+	-- surveillance des images par seconde (mode auto uniquement)
+	local frames, elapsed = 0, 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		frames += 1
+		elapsed += dt
+		if elapsed >= SAMPLE_SECONDS then
+			local fps = frames / elapsed
+			frames, elapsed = 0, 0
+			if setting() == "auto" and fps < LOW_FPS and autoLevel ~= "low" then
+				autoLevel = if autoLevel == "high" then "medium" else "low"
+				apply()
+			end
+		end
+	end)
+end
+
+return QualityManager
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="48">
+            <Properties>
+              <string name="Name">SettingsPanel</string>
+              <string name="Source"><![CDATA[--!strict
+-- Fenêtre des paramètres : volume musique / effets, qualité graphique, infos de sauvegarde.
+-- Ouverte depuis le menu principal et depuis le bouton « Réglages » en jeu.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Config = require(Shared.Config)
 local Net = require(Shared.Net)
+local Settings = require(Shared.Settings)
+local Strings = require(Shared.Strings)
 local Types = require(Shared.Types)
+local ProfileState = require(script.Parent.ProfileState)
+local Ui = require(script.Parent.Parent.Lib.Ui)
 
-local StatusHud = {}
+local SEND_DELAY = 0.4
 
-local label: TextLabel? = nil
+local SettingsPanel = {}
 
-local function render(view: Types.ProfileView?)
-	local target = label
-	if target == nil then
-		return
-	end
-	if view == nil then
-		target.Text = `<b>{Config.GAME_NAME}</b>  ·  Phase {Config.BUILD_PHASE}\nChargement du profil…`
-		return
-	end
-	local modeText = if view.dataMode == "DataStore"
-		then `<font color="#7CE38B">Sauvegarde : DataStore ✔</font>`
-		else `<font color="#FFC861">Sauvegarde : Mémoire (Studio, rien n'est enregistré)</font>`
-	target.Text = table.concat({
-		`<b>{Config.GAME_NAME}</b>  ·  Phase {Config.BUILD_PHASE}`,
-		modeText,
-		`Visites : {view.visits}   ·   Temps de jeu : {view.playTimeMinutes} min`,
-		`Version du profil : v{view.version}`,
-	}, "\n")
+local gui: ScreenGui? = nil
+local valueLabels: { [string]: TextLabel } = {}
+local graphicsButtons: { [string]: TextButton } = {}
+local infoLabel: TextLabel? = nil
+local pendingTokens: { [string]: number } = {}
+
+-- envoie le réglage au serveur après une courte pause (évite d'en envoyer un par clic)
+local function scheduleSend(key: string, value: any)
+	local token = (pendingTokens[key] or 0) + 1
+	pendingTokens[key] = token
+	task.delay(SEND_DELAY, function()
+		if pendingTokens[key] == token then
+			Net.send("UpdateSetting", key, value)
+		end
+	end)
 end
 
-function StatusHud.init()
-	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local function change(key: string, value: any)
+	if not Settings.isValid(key, value) then
+		return
+	end
+	value = Settings.normalize(key, value)
+	ProfileState.setLocalSetting(key, value)
+	scheduleSend(key, value)
+end
 
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "StatusHud"
-	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = false
+local function refresh(view: Types.ProfileView?)
+	if view == nil then
+		return
+	end
+	for _, key in { "music", "sfx" } do
+		local label = valueLabels[key]
+		if label then
+			label.Text = `{math.floor((view.settings :: any)[key] * 100 + 0.5)} %`
+		end
+	end
+	for option, button in graphicsButtons do
+		local selected = view.settings.graphics == option
+		button.BackgroundColor3 = if selected then Ui.COLORS.goldDark else Ui.COLORS.panelLight
+		button.TextColor3 = if selected then Color3.fromRGB(255, 244, 220) else Ui.COLORS.muted
+	end
+	local info = infoLabel
+	if info then
+		local save = if view.dataMode == "DataStore"
+			then Strings.get("settings.saveDataStore")
+			else Strings.get("settings.saveMemory")
+		info.Text = save .. "\n" .. Strings.get("settings.visits", view.visits, view.playTimeMinutes)
+	end
+end
 
+local function row(parent: Instance, order: number, title: string): Frame
 	local frame = Instance.new("Frame")
-	frame.AnchorPoint = Vector2.new(0, 0)
-	frame.Position = UDim2.fromOffset(12, 12)
-	frame.Size = UDim2.fromScale(0.3, 0)
-	frame.AutomaticSize = Enum.AutomaticSize.Y
-	frame.BackgroundColor3 = Color3.fromRGB(18, 22, 30)
-	frame.BackgroundTransparency = 0.25
-	frame.Parent = gui
+	frame.BackgroundTransparency = 1
+	frame.Size = UDim2.new(1, 0, 0, 44)
+	frame.LayoutOrder = order
+	frame.Parent = parent
+	local label = Ui.label(frame, title, Ui.BODY_FONT, 22)
+	label.Size = UDim2.fromScale(0.42, 1)
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	return frame
+end
+
+local function volumeRow(parent: Instance, order: number, key: string, prefix: string, title: string)
+	local frame = row(parent, order, title)
+	local minus = Ui.button(frame, prefix .. "Minus", "–", 22)
+	minus.Size = UDim2.fromOffset(44, 40)
+	minus.Position = UDim2.new(0.45, 0, 0, 2)
+	local value = Ui.label(frame, "", Ui.UI_FONT, 20)
+	value.Name = prefix .. "Value"
+	value.Size = UDim2.fromScale(0.2, 1)
+	value.Position = UDim2.new(0.45, 50, 0, 0)
+	local plus = Ui.button(frame, prefix .. "Plus", "+", 22)
+	plus.Size = UDim2.fromOffset(44, 40)
+	plus.AnchorPoint = Vector2.new(1, 0)
+	plus.Position = UDim2.new(1, 0, 0, 2)
+	valueLabels[key] = value
+
+	local function step(delta: number)
+		local view = ProfileState.get()
+		if view then
+			change(key, math.clamp((view.settings :: any)[key] + delta, 0, 1))
+		end
+	end
+	minus.Activated:Connect(function()
+		step(-0.1)
+	end)
+	plus.Activated:Connect(function()
+		step(0.1)
+	end)
+end
+
+function SettingsPanel.isOpen(): boolean
+	return gui ~= nil and (gui :: ScreenGui).Enabled
+end
+
+function SettingsPanel.open()
+	local g = gui
+	if g then
+		refresh(ProfileState.get())
+		g.Enabled = true
+	end
+end
+
+function SettingsPanel.close()
+	local g = gui
+	if g then
+		g.Enabled = false
+	end
+end
+
+function SettingsPanel.init()
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "Settings"
+	screen.ResetOnSpawn = false
+	screen.DisplayOrder = 40
+	screen.IgnoreGuiInset = true
+	screen.Enabled = false
+
+	local dim = Instance.new("TextButton")
+	dim.Name = "Backdrop"
+	dim.Text = ""
+	dim.AutoButtonColor = false
+	dim.BackgroundColor3 = Color3.new(0, 0, 0)
+	dim.BackgroundTransparency = 0.45
+	dim.Size = UDim2.fromScale(1, 1)
+	dim.Parent = screen
+	dim.Activated:Connect(SettingsPanel.close)
+
+	local panel = Instance.new("Frame")
+	panel.Name = "Panel"
+	panel.AnchorPoint = Vector2.new(0.5, 0.5)
+	panel.Position = UDim2.fromScale(0.5, 0.5)
+	panel.Size = UDim2.fromOffset(500, 0)
+	panel.AutomaticSize = Enum.AutomaticSize.Y
+	panel.BackgroundColor3 = Ui.COLORS.panel
+	panel.BackgroundTransparency = 0.08
+	Ui.corner(panel, 14)
+	Ui.stroke(panel, Ui.COLORS.gold, 1.5, 0.4)
+	Ui.padding(panel, 22)
+	panel.Parent = screen
+
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, 12)
+	layout.Parent = panel
+
+	local title = Ui.label(panel, Strings.get("settings.title"), Ui.TITLE_FONT, 40, Ui.COLORS.gold)
+	title.LayoutOrder = 0
+
+	volumeRow(panel, 1, "music", "Music", Strings.get("settings.music"))
+	volumeRow(panel, 2, "sfx", "Sfx", Strings.get("settings.sfx"))
+
+	local graphicsRow = row(panel, 3, Strings.get("settings.graphics"))
+	local options = Instance.new("Frame")
+	options.BackgroundTransparency = 1
+	options.Size = UDim2.fromScale(0.58, 1)
+	options.Position = UDim2.fromScale(0.42, 0)
+	options.Parent = graphicsRow
+	local optionsLayout = Instance.new("UIListLayout")
+	optionsLayout.FillDirection = Enum.FillDirection.Horizontal
+	optionsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	optionsLayout.Padding = UDim.new(0, 6)
+	optionsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	optionsLayout.Parent = options
+	for index, option in Settings.GRAPHICS_OPTIONS do
+		local button = Ui.button(options, "Graphics_" .. option, Strings.get("settings." .. option), 16)
+		button.Size = UDim2.fromOffset(62, 40)
+		button.LayoutOrder = index
+		graphicsButtons[option] = button
+		button.Activated:Connect(function()
+			change("graphics", option)
+		end)
+	end
+
+	local info = Ui.label(panel, "", Ui.UI_FONT, 15, Ui.COLORS.muted)
+	info.Name = "Info"
+	info.LayoutOrder = 4
+	info.AutomaticSize = Enum.AutomaticSize.Y
+	infoLabel = info
+
+	local close = Ui.button(panel, "CloseSettings", Strings.get("settings.close"), 20)
+	close.LayoutOrder = 5
+	close.Size = UDim2.new(1, 0, 0, 44)
+	close.BackgroundColor3 = Ui.COLORS.goldDark
+	close.Activated:Connect(SettingsPanel.close)
 
 	local sizeLimit = Instance.new("UISizeConstraint")
-	sizeLimit.MinSize = Vector2.new(260, 0)
-	sizeLimit.MaxSize = Vector2.new(420, math.huge)
-	sizeLimit.Parent = frame
+	sizeLimit.MaxSize = Vector2.new(560, math.huge)
+	sizeLimit.Parent = panel
+	Ui.autoScale(screen)
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
-	corner.Parent = frame
+	gui = screen
+	screen.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+end
 
-	local padding = Instance.new("UIPadding")
-	padding.PaddingTop = UDim.new(0, 10)
-	padding.PaddingBottom = UDim.new(0, 10)
-	padding.PaddingLeft = UDim.new(0, 12)
-	padding.PaddingRight = UDim.new(0, 12)
-	padding.Parent = frame
+function SettingsPanel.start()
+	ProfileState.Changed:Connect(refresh)
+	refresh(ProfileState.get())
+end
 
-	local text = Instance.new("TextLabel")
-	text.BackgroundTransparency = 1
-	text.Size = UDim2.fromScale(1, 0)
+return SettingsPanel
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="49">
+            <Properties>
+              <string name="Name">Toast</string>
+              <string name="Source"><![CDATA[--!strict
+-- Petits messages temporaires en bas de l'écran.
+
+local Players = game:GetService("Players")
+
+local Ui = require(script.Parent.Parent.Lib.Ui)
+
+local Toast = {}
+
+local frame: Frame? = nil
+local label: TextLabel? = nil
+local token = 0
+
+function Toast.init()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Toasts"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 50
+	gui.IgnoreGuiInset = true
+
+	local box = Instance.new("Frame")
+	box.Name = "Toast"
+	box.AnchorPoint = Vector2.new(0.5, 1)
+	box.Position = UDim2.fromScale(0.5, 0.9)
+	box.Size = UDim2.fromOffset(560, 0)
+	box.AutomaticSize = Enum.AutomaticSize.Y
+	box.BackgroundColor3 = Ui.COLORS.panel
+	box.BackgroundTransparency = 1
+	box.Visible = false
+	Ui.corner(box, 10)
+	Ui.padding(box, 12)
+	box.Parent = gui
+
+	local text = Ui.label(box, "", Ui.BODY_FONT, 22)
 	text.AutomaticSize = Enum.AutomaticSize.Y
-	text.Font = Enum.Font.GothamMedium
-	text.TextSize = 16
-	text.TextColor3 = Color3.fromRGB(235, 230, 220)
-	text.TextXAlignment = Enum.TextXAlignment.Left
-	text.TextWrapped = true
-	text.RichText = true
-	text.Parent = frame
+	text.TextTransparency = 1
+	Ui.autoScale(gui)
 
+	frame = box
 	label = text
-	render(nil)
-	gui.Parent = playerGui
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 end
 
-function StatusHud.start()
-	Net.onClient("ProfileView", function(view: Types.ProfileView)
-		render(view)
+function Toast.show(message: string, seconds: number?)
+	local box, text = frame, label
+	if box == nil or text == nil then
+		return
+	end
+	token += 1
+	local myToken = token
+	text.Text = message
+	box.Visible = true
+	Ui.tween(box, 0.25, { BackgroundTransparency = 0.2 })
+	Ui.tween(text, 0.25, { TextTransparency = 0 })
+	task.delay(seconds or 3, function()
+		if token ~= myToken then
+			return
+		end
+		Ui.tween(box, 0.4, { BackgroundTransparency = 1 })
+		Ui.tween(text, 0.4, { TextTransparency = 1 })
+		task.wait(0.45)
+		if token == myToken then
+			box.Visible = false
+		end
 	end)
-	Net.send("ClientReady")
 end
 
-return StatusHud
+function Toast.current(): string
+	return if label then label.Text else ""
+end
+
+return Toast
+]]></string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="50">
+          <Properties>
+            <string name="Name">Lib</string>
+          </Properties>
+          <Item class="ModuleScript" referent="51">
+            <Properties>
+              <string name="Name">Intro</string>
+              <string name="Source"><![CDATA[--!strict
+-- Transition après « Jouer » : la caméra plonge du ciel vers le personnage,
+-- puis un carton-titre en format cinéma (« HALVIK ») pendant que la caméra tourne lentement.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Strings = require(Shared.Strings)
+local Ui = require(script.Parent.Ui)
+
+local DIVE_SECONDS = 3
+local TITLE_SECONDS = 3.6
+
+local Intro = {}
+
+local function easeInOut(t: number): number
+	return if t < 0.5 then 4 * t * t * t else 1 - (-2 * t + 2) ^ 3 / 2
+end
+
+local function bezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number): Vector3
+	local u = 1 - t
+	return p0 * (u * u * u) + p1 * (3 * u * u * t) + p2 * (3 * u * t * t) + p3 * (t * t * t)
+end
+
+-- Joue une animation image par image pendant `seconds` ; step(t) avec t de 0 à 1.
+local function animate(seconds: number, step: (number) -> ())
+	local elapsed = 0
+	while elapsed < seconds do
+		elapsed += RunService.RenderStepped:Wait()
+		step(math.min(elapsed / seconds, 1))
+	end
+	step(1)
+end
+
+local function buildTitleCard(): (ScreenGui, Frame, Frame, TextLabel, TextLabel)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Intro"
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 60
+	gui.ResetOnSpawn = false
+
+	local function bar(name: string, anchorY: number): Frame
+		local frame = Instance.new("Frame")
+		frame.Name = name
+		frame.BackgroundColor3 = Color3.new(0, 0, 0)
+		frame.BorderSizePixel = 0
+		frame.AnchorPoint = Vector2.new(0, anchorY)
+		frame.Position = UDim2.fromScale(0, anchorY)
+		frame.Size = UDim2.fromScale(1, 0)
+		frame.Parent = gui
+		return frame
+	end
+	local top = bar("TopBar", 0)
+	local bottom = bar("BottomBar", 1)
+
+	local title = Ui.label(gui, Strings.get("intro.title"), Ui.TITLE_FONT, 96, Ui.COLORS.gold)
+	title.Name = "Title"
+	title.AnchorPoint = Vector2.new(0.5, 0.5)
+	title.Position = UDim2.fromScale(0.5, 0.42)
+	title.Size = UDim2.new(1, 0, 0, 110)
+	title.TextTransparency = 1
+	local stroke = Ui.stroke(title, Color3.fromRGB(40, 22, 10), 2, 1)
+	stroke.Name = "Stroke"
+
+	local subtitle = Ui.label(gui, Strings.get("intro.subtitle"), Ui.BODY_FONT, 30)
+	subtitle.Name = "Subtitle"
+	subtitle.AnchorPoint = Vector2.new(0.5, 0.5)
+	subtitle.Position = UDim2.fromScale(0.5, 0.52)
+	subtitle.TextTransparency = 1
+	Ui.autoScale(gui)
+
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	return gui, top, bottom, title, subtitle
+end
+
+function Intro.play(camera: Camera, character: Model)
+	local root = character:WaitForChild("HumanoidRootPart", 5)
+	if root == nil or not root:IsA("BasePart") then
+		return
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local walkSpeed, jumpHeight = 16, 7.2
+	if humanoid then
+		walkSpeed, jumpHeight = humanoid.WalkSpeed, humanoid.JumpHeight
+		humanoid.WalkSpeed = 0
+		humanoid.JumpHeight = 0
+	end
+
+	-- 1) plongée
+	camera.CameraType = Enum.CameraType.Scriptable
+	local start = camera.CFrame
+	local focus = root.Position + Vector3.new(0, 2.5, 0)
+	local back = root.CFrame.LookVector
+	local finish = root.Position - back * 16 + Vector3.new(0, 7, 0)
+	local startFocus = start.Position + start.LookVector * 60
+	local p1 = start.Position + start.LookVector * 120
+	local p2 = finish + Vector3.new(0, 160, 0) - back * 40
+	animate(DIVE_SECONDS, function(t: number)
+		local e = easeInOut(t)
+		local position = bezier(start.Position, p1, p2, finish, e)
+		camera.CFrame = CFrame.lookAt(position, startFocus:Lerp(focus, easeInOut(math.min(t * 1.4, 1))))
+		camera.FieldOfView = 70 + 22 * math.sin(math.pi * e)
+	end)
+	camera.FieldOfView = 70
+
+	-- 2) carton-titre en format cinéma
+	local gui, top, bottom, title, subtitle = buildTitleCard()
+	Ui.tween(top, 0.6, { Size = UDim2.fromScale(1, 0.11) })
+	Ui.tween(bottom, 0.6, { Size = UDim2.fromScale(1, 0.11) })
+	task.delay(0.4, function()
+		Ui.tween(title, 1, { TextTransparency = 0 })
+		Ui.tween(subtitle, 1.2, { TextTransparency = 0 })
+	end)
+	local offset = finish - focus
+	animate(TITLE_SECONDS, function(t: number)
+		local angle = math.rad(24) * easeInOut(t)
+		camera.CFrame = CFrame.lookAt(focus + CFrame.Angles(0, angle, 0) * offset, focus)
+	end)
+	Ui.tween(title, 0.5, { TextTransparency = 1 })
+	Ui.tween(subtitle, 0.5, { TextTransparency = 1 })
+	Ui.tween(top, 0.6, { Size = UDim2.fromScale(1, 0) })
+	Ui.tween(bottom, 0.6, { Size = UDim2.fromScale(1, 0) })
+	task.delay(0.7, function()
+		gui:Destroy()
+	end)
+
+	if humanoid then
+		humanoid.WalkSpeed = walkSpeed
+		humanoid.JumpHeight = jumpHeight
+	end
+end
+
+return Intro
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="52">
+            <Properties>
+              <string name="Name">MenuDragon</string>
+              <string name="Source"><![CDATA[--!strict
+-- Dragon provisoire du menu (« Écaillevent »), construit en pièces et animé par le code
+-- (battements d'ailes, queue qui ondule). Il sera remplacé par le vrai modèle 3D.
+-- Toutes les pièces sont locales au joueur (rien n'est envoyé au serveur).
+
+local C = Color3.fromRGB
+local rad = math.rad
+
+export type MenuDragon = {
+	model: Model,
+	update: (root: CFrame, time: number, flapStrength: number) -> (),
+	destroy: () -> (),
+}
+
+type Piece = { part: BasePart, offset: CFrame, kind: string, side: number, index: number }
+
+local SCALE = 1.6
+local SCALES = C(48, 128, 126)
+local SCALES_DARK = C(30, 86, 90)
+local BELLY = C(214, 192, 140)
+local MEMBRANE = C(64, 150, 140)
+local HORN = C(236, 222, 196)
+
+local MenuDragon = {}
+
+function MenuDragon.new(parent: Instance): MenuDragon
+	local model = Instance.new("Model")
+	model.Name = "MenuDragon"
+	local pieces: { Piece } = {}
+
+	local function add(
+		kind: string,
+		shape: string,
+		size: Vector3,
+		offset: CFrame,
+		color: Color3,
+		side: number?,
+		index: number?
+	): BasePart
+		local part: BasePart
+		if shape == "wedge" then
+			part = Instance.new("WedgePart")
+		else
+			local p = Instance.new("Part")
+			if shape == "ellipsoid" then
+				local mesh = Instance.new("SpecialMesh")
+				mesh.MeshType = Enum.MeshType.Sphere
+				mesh.Parent = p
+			end
+			part = p
+		end
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.Size = size * SCALE
+		part.Color = color
+		part.Material = if color == MEMBRANE then Enum.Material.SmoothPlastic else Enum.Material.Slate
+		part.TopSurface = Enum.SurfaceType.Smooth
+		part.BottomSurface = Enum.SurfaceType.Smooth
+		part.Parent = model
+		local scaled = offset.Rotation + offset.Position * SCALE
+		table.insert(
+			pieces,
+			{ part = part, offset = scaled, kind = kind, side = side or 0, index = index or 0 }
+		)
+		return part
+	end
+
+	-- corps (le dragon regarde vers -Z)
+	add("body", "ellipsoid", Vector3.new(4, 3.6, 9), CFrame.new(0, 0, 0), SCALES)
+	add("body", "ellipsoid", Vector3.new(3.2, 2.4, 7.4), CFrame.new(0, -0.8, -0.2), BELLY)
+	add(
+		"body",
+		"ellipsoid",
+		Vector3.new(2.4, 2.4, 4.4),
+		CFrame.new(0, 1, -5.2) * CFrame.Angles(rad(20), 0, 0),
+		SCALES
+	)
+	add("body", "ellipsoid", Vector3.new(2.6, 2.2, 3.8), CFrame.new(0, 1.9, -8.4), SCALES)
+	add("body", "ellipsoid", Vector3.new(1.8, 1.3, 2.6), CFrame.new(0, 1.5, -10.2), SCALES_DARK)
+	for _, s in { -1, 1 } do
+		add("body", "block", Vector3.new(0.3, 0.3, 0.3), CFrame.new(s * 0.9, 2.4, -9.4), C(255, 214, 80))
+		add(
+			"body",
+			"wedge",
+			Vector3.new(0.4, 1.2, 2.6),
+			CFrame.new(s * 0.7, 3, -7.2) * CFrame.Angles(rad(-25), 0, 0),
+			HORN
+		)
+		-- pattes repliées
+		add(
+			"body",
+			"ellipsoid",
+			Vector3.new(1.2, 1.2, 2.6),
+			CFrame.new(s * 1.4, -1.6, 2) * CFrame.Angles(rad(30), 0, 0),
+			SCALES_DARK
+		)
+	end
+	-- crête dorsale
+	for i = 0, 3 do
+		add("body", "wedge", Vector3.new(0.3, 1, 1.4), CFrame.new(0, 1.9, -2 + i * 1.8), SCALES_DARK)
+	end
+	-- queue
+	for i = 1, 5 do
+		local w = 2.4 - i * 0.38
+		add(
+			"tail",
+			"ellipsoid",
+			Vector3.new(w, w * 0.9, 3.4),
+			CFrame.new(0, 0, 0),
+			if i % 2 == 0 then SCALES_DARK else SCALES,
+			0,
+			i
+		)
+	end
+	add("tail", "wedge", Vector3.new(0.3, 1.8, 2.4), CFrame.new(0, 0, 0), MEMBRANE, 0, 6)
+	-- ailes : bras + membrane intérieure + membrane extérieure (triangle)
+	for _, s in { -1, 1 } do
+		add("arm", "block", Vector3.new(7, 0.5, 0.6), CFrame.new(s * 3.5, 0, 0), SCALES_DARK, s)
+		add("arm", "block", Vector3.new(7, 0.2, 5.4), CFrame.new(s * 3.5, 0, 2.6), MEMBRANE, s)
+		add("hand", "block", Vector3.new(7, 0.4, 0.5), CFrame.new(s * 3.5, 0, 0), SCALES_DARK, s)
+		add(
+			"hand",
+			"wedge",
+			Vector3.new(0.2, 7, 5.4),
+			CFrame.new(s * 3.5, 0, 2.6) * CFrame.Angles(0, 0, rad(-90 * s)),
+			MEMBRANE,
+			s
+		)
+	end
+
+	model.Parent = parent
+
+	local parts: { BasePart } = {}
+	local cframes: { CFrame } = {}
+	for i, piece in pieces do
+		parts[i] = piece.part
+		cframes[i] = CFrame.identity
+	end
+
+	local shoulder = Vector3.new(1.6, 1.2, -1.5) * SCALE
+	local wingSpan = 7 * SCALE
+
+	local function update(root: CFrame, time: number, flapStrength: number)
+		local flap = math.sin(time * 6.5) * rad(38) * flapStrength + rad(8)
+		local fold = math.sin(time * 6.5 - 0.8) * rad(22) * flapStrength
+		for i, piece in pieces do
+			local cf: CFrame
+			if piece.kind == "arm" or piece.kind == "hand" then
+				local s = piece.side
+				local shoulderCf = root
+					* CFrame.new(shoulder.X * s, shoulder.Y, shoulder.Z)
+					* CFrame.Angles(0, 0, s * flap)
+				if piece.kind == "arm" then
+					cf = shoulderCf * piece.offset
+				else
+					cf = shoulderCf
+						* CFrame.new(s * wingSpan, 0, 0)
+						* CFrame.Angles(0, 0, s * fold)
+						* piece.offset
+				end
+			elseif piece.kind == "tail" then
+				local link = root * CFrame.new(0, 0, 4.2 * SCALE)
+				for k = 1, piece.index do
+					link = link
+						* CFrame.Angles(0, math.sin(time * 2.2 - k * 0.7) * rad(9), 0)
+						* CFrame.new(0, 0, 2.6 * SCALE)
+				end
+				cf = link
+			else
+				cf = root * piece.offset
+			end
+			cframes[i] = cf
+		end
+		workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+
+	return {
+		model = model,
+		update = update,
+		destroy = function()
+			model:Destroy()
+		end,
+	}
+end
+
+return MenuDragon
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="53">
+            <Properties>
+              <string name="Name">Ui</string>
+              <string name="Source"><![CDATA[--!strict
+-- Petits outils d'interface : création d'éléments au style du jeu, animations.
+
+local TweenService = game:GetService("TweenService")
+
+local Ui = {}
+
+Ui.COLORS = {
+	text = Color3.fromRGB(242, 234, 220),
+	muted = Color3.fromRGB(196, 186, 170),
+	gold = Color3.fromRGB(232, 186, 98),
+	goldDark = Color3.fromRGB(150, 96, 40),
+	panel = Color3.fromRGB(22, 24, 32),
+	panelLight = Color3.fromRGB(44, 46, 58),
+	accent = Color3.fromRGB(206, 92, 52),
+}
+
+Ui.TITLE_FONT = Enum.Font.GrenzeGotisch
+Ui.BODY_FONT = Enum.Font.Fondamento
+Ui.UI_FONT = Enum.Font.GothamMedium
+
+function Ui.tween(
+	instance: Instance,
+	seconds: number,
+	goals: { [string]: any },
+	style: Enum.EasingStyle?
+): Tween
+	local tween = TweenService:Create(
+		instance,
+		TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		goals
+	)
+	tween:Play()
+	return tween
+end
+
+function Ui.corner(parent: Instance, radius: number)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius)
+	corner.Parent = parent
+end
+
+function Ui.stroke(parent: Instance, color: Color3, thickness: number, transparency: number?)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color
+	stroke.Thickness = thickness
+	stroke.Transparency = transparency or 0
+	stroke.Parent = parent
+	return stroke
+end
+
+function Ui.padding(parent: Instance, pixels: number)
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop = UDim.new(0, pixels)
+	padding.PaddingBottom = UDim.new(0, pixels)
+	padding.PaddingLeft = UDim.new(0, pixels)
+	padding.PaddingRight = UDim.new(0, pixels)
+	padding.Parent = parent
+end
+
+function Ui.label(parent: Instance, text: string, font: Enum.Font, size: number, color: Color3?): TextLabel
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.Font = font
+	label.TextSize = size
+	label.TextColor3 = color or Ui.COLORS.text
+	label.Size = UDim2.new(1, 0, 0, size + 6)
+	label.TextWrapped = true
+	label.Parent = parent
+	return label
+end
+
+-- Bouton texte sobre ; renvoie le bouton.
+function Ui.button(parent: Instance, name: string, text: string, size: number): TextButton
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.AutoButtonColor = false
+	button.BackgroundColor3 = Ui.COLORS.panelLight
+	button.BackgroundTransparency = 0.15
+	button.Text = text
+	button.Font = Ui.UI_FONT
+	button.TextSize = size
+	button.TextColor3 = Ui.COLORS.text
+	button.Size = UDim2.fromOffset(size * 3, size + 18)
+	Ui.corner(button, 8)
+	button.Parent = parent
+	return button
+end
+
+-- Échelle de l'interface selon la taille de l'écran (téléphone -> grand écran).
+function Ui.autoScale(gui: Instance): UIScale
+	local scale = Instance.new("UIScale")
+	scale.Parent = gui
+	local camera = workspace.CurrentCamera
+	local function update()
+		local viewport = camera.ViewportSize
+		scale.Scale = math.clamp(math.min(viewport.X / 1280, viewport.Y / 760), 0.62, 1.35)
+	end
+	update()
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(update)
+	return scale
+end
+
+return Ui
 ]]></string>
             </Properties>
           </Item>
@@ -1158,51 +5047,14 @@ return StatusHud
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="25">
+  <Item class="Workspace" referent="54">
     <Properties>
       <string name="Name">Workspace</string>
       <float name="Gravity">196.2</float>
       <bool name="NeedsPivotMigration">false</bool>
       <bool name="StreamingEnabled">true</bool>
+      <int name="StreamingMinRadius">256</int>
+      <int name="StreamingTargetRadius">1536</int>
     </Properties>
-    <Item class="Part" referent="26">
-      <Properties>
-        <string name="Name">Phase0Sol</string>
-        <bool name="Anchored">true</bool>
-        <token name="BottomSurface">0</token>
-        <Color3uint8 name="Color3uint8">6063434</Color3uint8>
-        <token name="Material">1280</token>
-        <Vector3 name="Position">
-          <X>0</X>
-          <Y>-2</Y>
-          <Z>0</Z>
-        </Vector3>
-        <Vector3 name="size">
-          <X>512</X>
-          <Y>4</Y>
-          <Z>512</Z>
-        </Vector3>
-        <token name="TopSurface">0</token>
-      </Properties>
-    </Item>
-    <Item class="SpawnLocation" referent="27">
-      <Properties>
-        <string name="Name">SpawnLocation</string>
-        <bool name="Anchored">true</bool>
-        <Color3uint8 name="Color3uint8">7038561</Color3uint8>
-        <int name="Duration">0</int>
-        <token name="Material">800</token>
-        <Vector3 name="Position">
-          <X>0</X>
-          <Y>0.5</Y>
-          <Z>0</Z>
-        </Vector3>
-        <Vector3 name="size">
-          <X>12</X>
-          <Y>1</Y>
-          <Z>12</Z>
-        </Vector3>
-      </Properties>
-    </Item>
   </Item>
 </roblox>

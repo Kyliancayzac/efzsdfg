@@ -3,6 +3,7 @@
 local ProfileSchema = require("../src/shared/Data/ProfileSchema")
 local RateLimiter = require("../src/shared/Util/RateLimiter")
 local Guard = require("../src/shared/Util/Guard")
+local Noise = require("../src/shared/World/Noise")
 
 local passed, failed = 0, 0
 
@@ -113,6 +114,32 @@ test("chaînes", function()
 	expectEqual(Guard.isOneOf("fr", { "fr", "en" }), true)
 	expectEqual(Guard.isOneOf("de", { "fr", "en" }), false)
 	expectEqual(Guard.isOneOf(1, { "fr" }), false)
+end)
+
+print("Noise (relief de l'île)")
+test("même graine = même monde", function()
+	local a, b = Noise.new(42), Noise.new(42)
+	for i = 1, 50 do
+		local x, y = i * 13.37, i * -7.1
+		expectEqual(a.fbm(x, y, 4), b.fbm(x, y, 4), "fbm")
+	end
+end)
+test("graines différentes = mondes différents", function()
+	local a, b = Noise.new(1), Noise.new(2)
+	local different = 0
+	for i = 1, 20 do
+		if a.sample(i * 3.3, i * 1.7) ~= b.sample(i * 3.3, i * 1.7) then
+			different += 1
+		end
+	end
+	assert(different > 10, "les deux graines donnent presque le même bruit")
+end)
+test("valeurs bornées et finies", function()
+	local n = Noise.new(20261207)
+	for i = 1, 2000 do
+		local v = n.fbm(i * 0.731, i * -1.213, 5)
+		assert(v == v and math.abs(v) <= 1.5, `valeur hors bornes : {v}`)
+	end
 end)
 
 print(`\n{passed} réussis, {failed} échoués`)
